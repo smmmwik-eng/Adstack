@@ -97,7 +97,7 @@ class AdStackBot(commands.AutoShardedBot):
             status=discord.Status.online,
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
-                name="ads...",
+                name="Ads..",
             )
         )
         try:
