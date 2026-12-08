@@ -286,7 +286,7 @@ class Public(commands.Cog):
             if value in badge_icons
         )
         if plus and "adstack_plus" not in badge_types:
-            icon_title = f"{icon_title} ⭐".strip()
+            icon_title = f"{icon_title} {badge_icons['adstack_plus']}".strip()
         embed = branded_embed(
             (
                 "You have an active AdStack Plus membership."
