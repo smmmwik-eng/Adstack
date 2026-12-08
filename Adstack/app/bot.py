@@ -94,9 +94,10 @@ class AdStackBot(commands.AutoShardedBot):
     async def on_ready(self) -> None:
         structlog.get_logger().info("bot_ready", user=str(self.user), guilds=len(self.guilds))
         await self.change_presence(
+            status=discord.Status.online,
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
-                name="Ads..",
+                name="ads...",
             )
         )
         try:

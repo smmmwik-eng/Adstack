@@ -275,18 +275,10 @@ class Public(commands.Cog):
             )
             badge_types = list(result.scalars())
             await session.commit()
-        badge_labels = {
-            "moderation": "🛡️ Moderation",
-            "support": "🎧 Support",
-            "adstack_plus": "⭐ AdStack Plus",
-        }
-        badges = [badge_labels[value] for value in badge_types if value in badge_labels]
-        if plus and "adstack_plus" not in badge_types:
-            badges.append(badge_labels["adstack_plus"])
         badge_icons = {
-            "moderation": "🛡️",
-            "support": "🎧",
-            "adstack_plus": "⭐",
+            "moderation": "<:moderation:1579893774363140260>",
+            "support": "<:support:1579892903210258574>",
+            "adstack_plus": "<:adstack_plus:1579893917598482452>",
         }
         icon_title = " ".join(
             badge_icons[value]
@@ -300,8 +292,7 @@ class Public(commands.Cog):
                 "You have an active AdStack Plus membership."
                 if plus
                 else "You don't have an active membership."
-            )
-            + ("\n\n**Badges**\n" + " • ".join(badges) if badges else "\n\nNo badges yet."),
+            ),
             title=f"{profile_user.display_name} {icon_title}".strip(),
             interaction=interaction,
         )
@@ -310,11 +301,6 @@ class Public(commands.Cog):
             name="Membership Status",
             value="AdStack Plus" if plus else "Not found",
             inline=True,
-        )
-        embed.add_field(
-            name="Badges",
-            value=" • ".join(badges) if badges else "None",
-            inline=False,
         )
         embed.set_thumbnail(url=profile_user.display_avatar.url)
         embed.set_footer(text="Profile")
