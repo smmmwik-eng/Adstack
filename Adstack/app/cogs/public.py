@@ -284,15 +284,12 @@ class Public(commands.Cog):
         badge_icons = {
             "moderation": "<:moderation:1579897987897884705>",
             "support": "<:support:1579892903210258574>",
-            "adstack_plus": "<:adstack_plus:1579898395244634203>",
         }
         icon_title = " ".join(
             badge_icons[value]
             for value in badge_types
             if value in badge_icons
         )
-        if plus and "adstack_plus" not in badge_types:
-            icon_title = f"{icon_title} {badge_icons['adstack_plus']}".strip()
         embed = branded_embed(
             (
                 "You have an active AdStack Plus membership."
