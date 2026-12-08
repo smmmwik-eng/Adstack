@@ -2,6 +2,14 @@ import discord
 
 
 EMBED_COLOR = 0x2B2D31
+EMBED_ASSET_BASE_URL = (
+    "https://raw.githubusercontent.com/smmmwik-eng/Adstack/main/"
+    "Adstack/app/assets"
+)
+
+
+def embed_image_url(asset_name: str) -> str:
+    return f"{EMBED_ASSET_BASE_URL}/{asset_name}.png"
 
 
 def _avatar_url(interaction: discord.Interaction) -> str | None:
@@ -14,6 +22,7 @@ def branded_embed(
     *,
     title: str = "AdStack",
     interaction: discord.Interaction | None = None,
+    image_asset: str | None = None,
 ) -> discord.Embed:
     embed = discord.Embed(
         title=title,
@@ -24,6 +33,8 @@ def branded_embed(
         text="AdStack",
         icon_url=_avatar_url(interaction) if interaction is not None else None,
     )
+    if image_asset is not None:
+        embed.set_image(url=embed_image_url(image_asset))
     return embed
 
 

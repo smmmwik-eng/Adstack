@@ -41,7 +41,11 @@ async def send_admin_log(
             )
             return
 
-    embed = branded_embed(description, title=title)
+    embed = branded_embed(
+        description,
+        title=title,
+        image_asset="admin_logs",
+    )
     for name, value in (fields or {}).items():
         embed.add_field(name=name[:256], value=str(value)[:1024] or "-", inline=False)
     try:

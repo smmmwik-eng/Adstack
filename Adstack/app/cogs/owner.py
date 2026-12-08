@@ -245,6 +245,7 @@ class Owner(commands.Cog):
             )
             or "No users are currently globally blacklisted.",
             title=f"AdStack blacklist ({total or 0})",
+            image_asset="blacklist",
         )
         embed.set_footer(text=f"Page {page}/{total_pages} • {per_page} users per page")
         return embed, total_pages, page
@@ -663,6 +664,7 @@ class Owner(commands.Cog):
                 message,
                 title="AdStack Announcement",
                 interaction=interaction,
+                image_asset="announcements",
             )
         )
         async with self.bot.database.sessions() as session:
@@ -694,7 +696,11 @@ class Owner(commands.Cog):
         if not footer.strip() or len(footer) > 2000:
             await send_embed(interaction, "Footer must contain 1 to 2000 characters.", ephemeral=True)
             return
-        embed = branded_embed(description, title=title)
+        embed = branded_embed(
+            description,
+            title=title,
+            image_asset="announcements",
+        )
         embed.set_footer(text=footer)
         if image_url:
             if not image_url.startswith("https://"):

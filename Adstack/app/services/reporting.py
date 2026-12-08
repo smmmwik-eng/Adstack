@@ -221,6 +221,7 @@ def report_embed(report: AdReport, username: str) -> discord.Embed:
         f"Reason: {report.reason}\n"
         f"Message: {report.message_url}",
         title="Advertisement report",
+        image_asset="advertisement_report",
     )
     embed.add_field(name="Reported message", value=report.content[:1024] or "(empty)")
     return embed

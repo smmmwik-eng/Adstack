@@ -23,7 +23,7 @@ from app.models import (
 )
 from app.services.advertising import submit_advertisement
 from app.services.admin_logs import send_admin_log
-from app.services.embeds import branded_embed, send_embed
+from app.services.embeds import branded_embed, embed_image_url, send_embed
 from app.services.membership import ensure_user, active_membership
 from app.services.reporting import publish_report
 
@@ -171,7 +171,11 @@ class Public(commands.Cog):
                 if channel is None:
                     channel = await self.bot.fetch_channel(config.logging_channel_id)
                 await channel.send(
-                    embed=branded_embed(description, title=title),
+                    embed=branded_embed(
+                        description,
+                        title=title,
+                        image_asset="ad_moderation",
+                    ),
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
         except (
@@ -239,6 +243,7 @@ class Public(commands.Cog):
                 embed=branded_embed(
                     f"Your advertisement was removed from the server.\n\nReason: {reason}",
                     title=title,
+                    image_asset="ad_moderation",
                 )
             )
         except discord.Forbidden:
@@ -296,6 +301,7 @@ class Public(commands.Cog):
             ),
             title=f"{profile_user.display_name} {icon_title}".strip(),
             interaction=interaction,
+            image_asset="profile",
         )
         embed.add_field(name="User ID", value=str(profile_record.discord_id), inline=True)
         embed.add_field(
@@ -328,6 +334,7 @@ class Public(commands.Cog):
             title="AdStack Plus",
             description="Premium benefits remain subject to all network limits and anti-spam rules.",
         )
+        embed.set_image(url=embed_image_url("adstack_plus"))
         embed.add_field(
             name="Benefits",
             value="Recurring ads in configured AdStack channels • AdStack Plus profile badge • Enhanced network insights",
@@ -383,6 +390,7 @@ class Public(commands.Cog):
             await send_embed(interaction, "No verified server matches were found.", ephemeral=True)
             return
         embed = discord.Embed(title="Server Search")
+        embed.set_image(url=embed_image_url("server_search"))
         for row in matches[:10]:
             embed.add_field(
                 name=row.server_name,
@@ -466,6 +474,7 @@ class Public(commands.Cog):
                 ),
                 title="Ping",
                 interaction=interaction,
+                image_asset="ping",
             ),
         )
 

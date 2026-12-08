@@ -9,7 +9,7 @@ from app.models import (
     ServerConfiguration, Server,
 )
 from app.services.admin_logs import send_admin_log
-from app.services.embeds import edit_embed, send_embed
+from app.services.embeds import edit_embed, embed_image_url, send_embed
 from app.services.moderation import (
     domain_is_blocked,
     extract_invite,
@@ -296,6 +296,7 @@ class Administration(commands.Cog):
             await send_embed(interaction, "No configuration has been saved.", ephemeral=True)
             return
         embed = discord.Embed(title="AdStack Server Configuration")
+        embed.set_image(url=embed_image_url("server_configuration"))
         embed.add_field(name="Advertising", value=f"<#{config.advertising_channel_id}>" if config.advertising_channel_id else "Not set")
         embed.add_field(name="Logging", value=f"<#{config.logging_channel_id}>" if config.logging_channel_id else "Not set")
         embed.add_field(name="Moderation", value=f"<#{config.moderation_channel_id}>" if config.moderation_channel_id else "Not set")
@@ -331,6 +332,7 @@ class Administration(commands.Cog):
         embed = discord.Embed(
             title=server.name if server else f"Guild {target_guild_id}"
         )
+        embed.set_image(url=embed_image_url("server_info"))
         embed.add_field(name="Guild ID", value=str(target_guild_id), inline=True)
         embed.add_field(name="Restricted", value=str(server.restricted if server else False), inline=True)
         embed.add_field(name="Advertisements", value=str(len(rows)), inline=True)

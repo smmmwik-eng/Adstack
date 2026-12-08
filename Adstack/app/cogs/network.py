@@ -540,6 +540,7 @@ class Network(commands.Cog):
                         if len(chunks) == 1
                         else f"AdStack Plus delivery report ({index}/{len(chunks)})"
                     ),
+                    image_asset="plus_delivery",
                 )
                 await user.send(embed=embed)
         except (discord.Forbidden, discord.HTTPException) as exc:
@@ -660,6 +661,7 @@ class Network(commands.Cog):
                     f"Advertiser: <@{user_id}> (`{user_id}`)\n"
                     f"Posted message: {message_url}\n\n{content[:1500]}",
                     title="AdStack Plus advertisement delivered",
+                    image_asset="plus_delivery",
                 ),
                 allowed_mentions=discord.AllowedMentions.none(),
             )

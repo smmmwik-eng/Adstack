@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 import discord
 import pytest
 
-from app.services.embeds import EMBED_COLOR, edit_embed, send_embed
+from app.services.embeds import EMBED_COLOR, branded_embed, edit_embed, send_embed
 
 
 def interaction_stub(response_done: bool = False):
@@ -19,6 +19,12 @@ def interaction_stub(response_done: bool = False):
         followup=followup,
         client=SimpleNamespace(user=None),
     )
+
+
+def test_branded_embed_can_include_asset_image():
+    embed = branded_embed("Details", image_asset="profile")
+
+    assert embed.image.url.endswith("/profile.png")
 
 
 @pytest.mark.asyncio
