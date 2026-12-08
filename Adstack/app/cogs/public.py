@@ -259,7 +259,10 @@ class Public(commands.Cog):
                 user_id=message.author.id,
             )
 
-    @app_commands.command(name="profile", description="View an AdStack profile")
+    @app_commands.command(
+        name="profile",
+        description="View your AdStack profile or another user's profile",
+    )
     @app_commands.describe(user="Optional profile to view")
     async def profile(
         self,
@@ -337,7 +340,10 @@ class Public(commands.Cog):
         )
         await send_embed(interaction, embed=embed, ephemeral=True)
 
-    @app_commands.command(name="search", description="Search the real server invite index")
+    @app_commands.command(
+        name="search",
+        description="Find verified server invites by server name or invite code",
+    )
     @app_commands.describe(query="Server name or invite code")
     async def search(self, interaction: discord.Interaction, query: str) -> None:
         query = query.strip()
@@ -395,7 +401,10 @@ class Public(commands.Cog):
             )
         await send_embed(interaction, embed=embed)
 
-    @app_commands.command(name="find", description="Find the closest verified server")
+    @app_commands.command(
+        name="find",
+        description="Find the closest verified server-name match and its invite",
+    )
     @app_commands.describe(name="Server name")
     async def find(self, interaction: discord.Interaction, name: str) -> None:
         name = name.strip()
@@ -430,7 +439,10 @@ class Public(commands.Cog):
             f"Closest verified match: **{row.server_name}** — https://discord.gg/{row.invite_code}"
         )
 
-    @app_commands.command(name="botinfo", description="View information about AdStack")
+    @app_commands.command(
+        name="botinfo",
+        description="Show AdStack network information and bot statistics",
+    )
     async def botinfo(self, interaction: discord.Interaction) -> None:
         embed = discord.Embed(
             title="Bot Info",
@@ -451,7 +463,10 @@ class Public(commands.Cog):
                 file=discord.File(image_file, filename="bot_info.png"),
             )
 
-    @app_commands.command(name="ping", description="Check bot response time")
+    @app_commands.command(
+        name="ping",
+        description="Measure the bot's reply and Discord gateway latency",
+    )
     async def ping(self, interaction: discord.Interaction) -> None:
         started = time.perf_counter()
         await interaction.response.defer(ephemeral=True)
@@ -495,7 +510,10 @@ class Public(commands.Cog):
             await session.commit()
         await send_embed(interaction, "Your appeal was submitted.", ephemeral=True)
 
-    @app_commands.command(name="cinvite", description="Create or verify this server's invite")
+    @app_commands.command(
+        name="cinvite",
+        description="Create and index a verified invite for this server",
+    )
     @app_commands.checks.cooldown(1, 60)
     async def cinvite(self, interaction: discord.Interaction) -> None:
         if not interaction.guild:

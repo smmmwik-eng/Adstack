@@ -57,12 +57,12 @@ async def set_plus(
     session,
     discord_id: int,
     username: str | None,
-    days: int,
+    days: int | None,
     source: str,
     reason: str | None = None,
     extend_existing: bool = False,
 ) -> Membership:
-    if days < 1 or days > 3650:
+    if days is not None and (days < 1 or days > 3650):
         raise ValueError("Membership duration must be between 1 and 3650 days")
     await _lock_membership_updates(session, discord_id)
     await ensure_user(session, discord_id, username)
@@ -72,12 +72,12 @@ async def set_plus(
         starts = active.starts_at
         expires = (
             active.expires_at + timedelta(days=days)
-            if active.expires_at is not None
+            if active.expires_at is not None and days is not None
             else None
         )
     else:
         starts = now
-        expires = now + timedelta(days=days)
+        expires = now + timedelta(days=days) if days is not None else None
     membership = Membership(
         user_id=discord_id,
         plan="plus",

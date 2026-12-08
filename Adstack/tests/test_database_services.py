@@ -89,6 +89,22 @@ async def test_indefinite_membership_remains_indefinite_when_extended(session_fa
 
 
 @pytest.mark.asyncio
+async def test_set_plus_without_duration_creates_indefinite_membership(session_factory):
+    async with session_factory() as session:
+        membership = await set_plus(
+            session,
+            10005,
+            "lifetime",
+            None,
+            "modify",
+        )
+        await session.commit()
+
+        assert membership.expires_at is None
+        assert await active_membership(session, 10005) is not None
+
+
+@pytest.mark.asyncio
 async def test_ensure_user_is_idempotent_and_preserves_restrictions(session_factory):
     async with session_factory() as session:
         user = await ensure_user(session, 10004, "old-name")

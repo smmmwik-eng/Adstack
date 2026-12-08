@@ -267,7 +267,10 @@ class Administration(commands.Cog):
             )
         return permitted
 
-    @app_commands.command(name="setchannels", description="Configure this server's AdStack channels")
+    @app_commands.command(
+        name="setchannels",
+        description="Choose this server's advertising and logging channels",
+    )
     async def setchannels(self, interaction: discord.Interaction) -> None:
         if not interaction.guild:
             await send_embed(interaction, "This command must be used in a server.", ephemeral=True)
@@ -423,7 +426,10 @@ class Administration(commands.Cog):
             ephemeral=True,
         )
 
-    @app_commands.command(name="perms", description="Inspect the bot's Discord permissions")
+    @app_commands.command(
+        name="perms",
+        description="Check whether the bot has the permissions it needs here",
+    )
     async def perms(self, interaction: discord.Interaction) -> None:
         if not interaction.guild or not interaction.guild.me:
             await send_embed(interaction, "This command must be used in a server.", ephemeral=True)

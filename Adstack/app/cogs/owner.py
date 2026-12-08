@@ -23,7 +23,12 @@ from app.models import (
 from app.services.audit import log_owner_action
 from app.services.admin_logs import send_admin_log
 from app.services.embeds import branded_embed, send_embed
-from app.services.membership import set_plus, remove_plus, ensure_user
+from app.services.membership import (
+    active_membership,
+    ensure_user,
+    remove_plus,
+    set_plus,
+)
 
 
 class UpdatePreviewView(discord.ui.View):
@@ -273,6 +278,16 @@ class Owner(commands.Cog):
 
     @app_commands.command(name="globalservers", description="View participating servers")
     async def globalservers(self, interaction: discord.Interaction) -> None:
+        await self._send_servers(interaction)
+
+    @app_commands.command(
+        name="servers",
+        description="List servers registered with the AdStack network",
+    )
+    async def servers(self, interaction: discord.Interaction) -> None:
+        await self._send_servers(interaction)
+
+    async def _send_servers(self, interaction: discord.Interaction) -> None:
         async with self.bot.database.sessions() as session:
             result = await session.execute(select(Server).order_by(Server.updated_at.desc()).limit(20))
             rows = result.scalars().all()
@@ -283,6 +298,37 @@ class Owner(commands.Cog):
             "\n".join(f"{row.guild_id} — {row.name} — {'restricted' if row.restricted else 'active'}" for row in rows),
             ephemeral=True,
         )
+
+    @app_commands.command(
+        name="screen",
+        description="Inspect a stored advertisement by its ID",
+    )
+    @app_commands.describe(id="Database ID of the advertisement to inspect")
+    async def screen(self, interaction: discord.Interaction, id: int) -> None:
+        async with self.bot.database.sessions() as session:
+            advertisement = await session.scalar(
+                select(Advertisement).where(Advertisement.id == id)
+            )
+        if advertisement is None:
+            await send_embed(
+                interaction,
+                f"Advertisement #{id} was not found.",
+                ephemeral=True,
+            )
+            return
+
+        embed = branded_embed(
+            advertisement.content[:4000],
+            title=f"Advertisement #{advertisement.id}",
+        )
+        embed.add_field(name="Server ID", value=str(advertisement.guild_id))
+        embed.add_field(name="Advertiser ID", value=str(advertisement.advertiser_id))
+        embed.add_field(name="Status", value=advertisement.status)
+        embed.add_field(
+            name="Submitted",
+            value=advertisement.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+        )
+        await send_embed(interaction, embed=embed, ephemeral=True)
 
     @app_commands.command(name="globalusers", description="View registered AdStack users")
     async def globalusers(self, interaction: discord.Interaction) -> None:
@@ -352,11 +398,42 @@ class Owner(commands.Cog):
             ephemeral=True,
         )
 
-    @app_commands.command(name="status", description="View AdStack's fixed bot activity")
-    async def status(self, interaction: discord.Interaction) -> None:
+    @app_commands.command(
+        name="status",
+        description="Set the activity displayed on the AdStack bot profile",
+    )
+    @app_commands.describe(activity="Watching activity text (up to 128 characters)")
+    async def status(self, interaction: discord.Interaction, activity: str) -> None:
+        activity = activity.strip()
+        if not activity or len(activity) > 128:
+            await send_embed(
+                interaction,
+                "Activity text must contain between 1 and 128 characters.",
+                ephemeral=True,
+            )
+            return
+        previous = self.bot.activity_text
+        self.bot.activity_text = activity
+        await self.bot.change_presence(
+            status=discord.Status.online,
+            activity=discord.Activity(
+                type=discord.ActivityType.watching,
+                name=activity,
+            ),
+        )
+        async with self.bot.database.sessions() as session:
+            await log_owner_action(
+                session,
+                interaction.user.id,
+                "status",
+                reason="Changed the bot's watching activity",
+                previous=previous,
+                new=activity,
+            )
+            await session.commit()
         await send_embed(
             interaction,
-            "The bot activity is fixed to **Watching Ads..**.",
+            f"The bot is now watching **{activity}**.",
             ephemeral=True,
         )
 
@@ -451,8 +528,11 @@ class Owner(commands.Cog):
             await session.commit()
         await send_embed(interaction, "Server limit override recorded in the audit log.", ephemeral=True)
 
-    @app_commands.command(name="gift", description="Gift AdStack Plus")
-    @app_commands.describe(user="User to gift Plus", days="Duration in days", reason="Reason")
+    @app_commands.command(
+        name="gift",
+        description="Grant a user AdStack Plus for a specified number of days",
+    )
+    @app_commands.describe(user="User to gift Plus", days="Duration in days", reason="Reason for the grant")
     async def gift(self, interaction: discord.Interaction, user: discord.User, days: int, reason: str) -> None:
         if days < 1 or days > 3650:
             await send_embed(interaction, "Days must be between 1 and 3650.", ephemeral=True)
@@ -475,32 +555,70 @@ class Owner(commands.Cog):
         )
         await send_embed(interaction, f"AdStack Plus gifted to {user.mention} for {days} days.", ephemeral=True)
 
-    @app_commands.command(name="modify", description="Modify a user's AdStack Plus membership")
-    @app_commands.describe(user="User", days="Additional or replacement duration", reason="Reason")
-    async def modify(self, interaction: discord.Interaction, user: discord.User, days: int, reason: str) -> None:
-        if days < 1 or days > 3650:
-            await send_embed(interaction,
-                "Days must be between 1 and 3650.",
-                ephemeral=True,
-            )
-            return
+    @app_commands.command(
+        name="modify",
+        description="Set a user's AdStack Plus membership status",
+    )
+    @app_commands.describe(user="User whose membership to change", status="New membership status")
+    @app_commands.choices(
+        status=[
+            app_commands.Choice(name="Active", value="active"),
+            app_commands.Choice(name="Inactive", value="inactive"),
+        ]
+    )
+    async def modify(
+        self,
+        interaction: discord.Interaction,
+        user: discord.User,
+        status: str,
+    ) -> None:
         async with self.bot.database.sessions() as session:
-            membership = await set_plus(session, user.id, str(user), days, "modify", reason, extend_existing=True)
-            await log_owner_action(session, interaction.user.id, "modify", str(user.id), reason, "existing", f"plus until {membership.expires_at}")
+            previous = await active_membership(session, user.id)
+            previous_status = "active" if previous else "inactive"
+            if status == "active":
+                membership = await set_plus(
+                    session,
+                    user.id,
+                    str(user),
+                    None,
+                    "modify",
+                    "Membership activated by the AdStack owner",
+                )
+                expires = "no expiry" if membership.expires_at is None else str(membership.expires_at)
+            else:
+                await remove_plus(
+                    session,
+                    user.id,
+                    "Membership deactivated by the AdStack owner",
+                )
+                expires = "inactive"
+            await log_owner_action(
+                session,
+                interaction.user.id,
+                "modify",
+                str(user.id),
+                f"Set membership status to {status}",
+                previous_status,
+                status,
+            )
             await session.commit()
         await send_admin_log(
             self.bot,
             "adpass",
-            "AdStack Plus modified",
-            f"User: {user} (`{user.id}`)\nAdditional duration: {days} days\nReason: {reason}",
+            "AdStack Plus status modified",
+            f"User: {user} (`{user.id}`)\nStatus: {status}\nExpiry: {expires}",
         )
         await send_admin_log(
             self.bot,
             "badges",
-            "AdStack Plus profile badge renewed",
-            f"User: {user} (`{user.id}`)\nMembership source: modify",
+            f"AdStack Plus profile badge {'added' if status == 'active' else 'removed'}",
+            f"User: {user} (`{user.id}`)\nMembership status: {status}",
         )
-        await send_embed(interaction, f"AdStack Plus for {user.mention} was modified.", ephemeral=True)
+        await send_embed(
+            interaction,
+            f"AdStack Plus membership for {user.mention} is now {status}.",
+            ephemeral=True,
+        )
 
     @app_commands.command(name="removeplus", description="Remove a user's AdStack Plus membership")
     @app_commands.describe(user="User", reason="Reason")

@@ -29,6 +29,7 @@ class AdStackBot(commands.AutoShardedBot):
         self.database = Database(settings.database_url)
         self.permissions = Permissions(settings.owner_id)
         self.maintenance = False
+        self.activity_text = "Ads.."
         self.started_at = datetime.now(timezone.utc)
         self.database_healthy = False
         self._closed = False
@@ -97,7 +98,7 @@ class AdStackBot(commands.AutoShardedBot):
             status=discord.Status.online,
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
-                name="Ads..",
+                name=self.activity_text,
             )
         )
         try:
