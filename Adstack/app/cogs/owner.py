@@ -663,7 +663,6 @@ class Owner(commands.Cog):
             embed=branded_embed(
                 message,
                 title="AdStack Announcement",
-                interaction=interaction,
                 image_asset="announcements",
             )
         )

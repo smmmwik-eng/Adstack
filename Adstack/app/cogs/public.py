@@ -300,7 +300,6 @@ class Public(commands.Cog):
                 else "You don't have an active membership."
             ),
             title=f"{profile_user.display_name} {icon_title}".strip(),
-            interaction=interaction,
             image_asset="profile",
         )
         embed.add_field(name="User ID", value=str(profile_record.discord_id), inline=True)
@@ -473,7 +472,6 @@ class Public(commands.Cog):
                     f"Gateway: **{round(self.bot.latency * 1000)} ms**"
                 ),
                 title="Ping",
-                interaction=interaction,
                 image_asset="ping",
             ),
         )

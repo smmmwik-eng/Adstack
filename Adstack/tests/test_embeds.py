@@ -36,7 +36,8 @@ async def test_send_embed_wraps_text_in_adstack_style_and_keeps_ephemeral_flag()
     sent_embed = interaction.response.send_message.await_args.kwargs["embed"]
     assert sent_embed.description == "Reply text"
     assert sent_embed.color.value == EMBED_COLOR
-    assert sent_embed.footer.text == "AdStack"
+    assert sent_embed.footer.text is None
+    assert sent_embed.footer.icon_url is None
     assert interaction.response.send_message.await_args.kwargs["ephemeral"] is True
     interaction.followup.send.assert_not_awaited()
 
@@ -52,7 +53,7 @@ async def test_deferred_reply_uses_followup_and_component_edits_are_embeds():
     await edit_embed(component_interaction, content="Saved", view=None)
     edited_embed = component_interaction.response.edit_message.await_args.kwargs["embed"]
     assert edited_embed.description == "Saved"
-    assert edited_embed.footer.text == "AdStack"
+    assert edited_embed.footer.text is None
 
 
 @pytest.mark.asyncio
