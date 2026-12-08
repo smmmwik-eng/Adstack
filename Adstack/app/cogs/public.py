@@ -276,9 +276,9 @@ class Public(commands.Cog):
             badge_types = list(result.scalars())
             await session.commit()
         badge_icons = {
-            "moderation": "<:moderation:1579893774363140260>",
+            "moderation": "<:moderation:1579897987897884705>",
             "support": "<:support:1579892903210258574>",
-            "adstack_plus": "<:adstack_plus:1579893917598482452>",
+            "adstack_plus": "<:adstack_plus:1579898395244634203>",
         }
         icon_title = " ".join(
             badge_icons[value]
