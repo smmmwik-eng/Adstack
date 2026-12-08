@@ -3,6 +3,7 @@ import asyncio
 import difflib
 import re
 import time
+from pathlib import Path
 
 import discord
 import structlog
@@ -437,7 +438,14 @@ class Public(commands.Cog):
         embed.add_field(name="AdStack", value="Server discovery and advertising network.")
         embed.add_field(name="Servers", value=str(len(self.bot.guilds)))
         embed.add_field(name="Latency", value=f"{round(self.bot.latency * 1000)} ms")
-        await send_embed(interaction, embed=embed)
+        embed.set_image(url="attachment://bot_info.png")
+        image_path = Path(__file__).resolve().parents[1] / "assets" / "bot_info.png"
+        with image_path.open("rb") as image_file:
+            await send_embed(
+                interaction,
+                embed=embed,
+                file=discord.File(image_file, filename="bot_info.png"),
+            )
 
     @app_commands.command(name="ping", description="Check bot response time")
     async def ping(self, interaction: discord.Interaction) -> None:
