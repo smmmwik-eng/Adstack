@@ -1,8 +1,22 @@
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_project_environment(project_root: Path = PROJECT_ROOT) -> None:
+    for env_file in (
+        project_root / ".env",
+        project_root / "Adstack" / ".env",
+    ):
+        if env_file.is_file():
+            load_dotenv(dotenv_path=env_file, override=False)
+
+
+load_project_environment()
 
 
 @dataclass(frozen=True)
