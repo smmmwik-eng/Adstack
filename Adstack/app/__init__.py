@@ -1,2 +1,0 @@
-"""AdStack Discord bot."""
-
