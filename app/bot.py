@@ -64,11 +64,7 @@ class AdStackBot(commands.AutoShardedBot):
                     extension=extension,
                     error=str(exc),
                 )
-        self.tree.clear_commands()
-        if self.settings.admin_guild_id:
-            self.tree.clear_commands(
-                guild=discord.Object(id=self.settings.admin_guild_id)
-            )
+        self._clear_registered_application_commands()
         for extension in (
             "app.commands.botinfo",
             "app.commands.ping",
@@ -100,6 +96,13 @@ class AdStackBot(commands.AutoShardedBot):
         self.membership_expiry.start()
         self.database_health.start()
         self.guild_health.start()
+
+    def _clear_registered_application_commands(self) -> None:
+        self.tree.clear_commands(guild=None)
+        if self.settings.admin_guild_id:
+            self.tree.clear_commands(
+                guild=discord.Object(id=self.settings.admin_guild_id)
+            )
 
     async def _initialize_database_with_retry(self) -> None:
         for attempt in range(1, 4):
@@ -461,23 +464,7 @@ class AdStackBot(commands.AutoShardedBot):
             )
 
 
-async def main() -> None:
-    settings = Settings.from_env()
-    logging.basicConfig(level=settings.log_level)
-    structlog.configure(
-        processors=[
-            structlog.stdlib.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso"),
-            structlog.processors.StackInfoRenderer(),
-            structlog.processors.format_exc_info,
-            structlog.processors.JSONRenderer(),
-        ],
-        logger_factory=structlog.stdlib.LoggerFactory(),
-        wrapper_class=structlog.stdlib.BoundLogger,
-        cache_logger_on_first_use=True,
-    )
-    bot = AdStackBot(settings)
-
+def register_command_error_handler(bot: AdStackBot) -> None:
     @bot.tree.error
     async def on_app_command_error(
         interaction: discord.Interaction, error: discord.app_commands.AppCommandError
@@ -504,7 +491,26 @@ async def main() -> None:
                 error=str(response_error),
             )
 
-    while not bot.is_closed():
+
+async def main() -> None:
+    settings = Settings.from_env()
+    logging.basicConfig(level=settings.log_level)
+    structlog.configure(
+        processors=[
+            structlog.stdlib.add_log_level,
+            structlog.processors.TimeStamper(fmt="iso"),
+            structlog.processors.StackInfoRenderer(),
+            structlog.processors.format_exc_info,
+            structlog.processors.JSONRenderer(),
+        ],
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        cache_logger_on_first_use=True,
+    )
+
+    while True:
+        bot = AdStackBot(settings)
+        register_command_error_handler(bot)
         try:
             await bot.start(settings.discord_token, reconnect=True)
         except discord.LoginFailure:
@@ -512,15 +518,20 @@ async def main() -> None:
                 "discord_login_failed",
                 message="Invalid bot token or revoked application credentials",
             )
+            await bot.close()
             return
         except asyncio.CancelledError:
+            await bot.close()
             raise
         except Exception as exc:
             structlog.get_logger().exception(
                 "bot_connection_failed",
                 error=str(exc),
             )
+            await bot.close()
             await asyncio.sleep(5)
+        else:
+            return
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import time
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
@@ -344,6 +345,30 @@ async def test_only_adstack_admin_commands_are_scoped_to_the_configured_guild():
     finally:
         for name in tuple(bot.cogs):
             await bot.remove_cog(name)
+        await bot.database.close()
+
+
+@pytest.mark.asyncio
+async def test_bot_clears_global_and_admin_guild_commands_with_explicit_scopes():
+    from app.bot import AdStackBot
+
+    bot = AdStackBot(
+        SimpleNamespace(
+            discord_token="test",
+            owner_id=1234,
+            database_url="postgresql+asyncpg://test:test@localhost/test",
+            admin_guild_id=60001,
+            admin_moderator_role_ids=(),
+        )
+    )
+    try:
+        with patch.object(bot.tree, "clear_commands") as clear_commands:
+            bot._clear_registered_application_commands()
+
+        assert clear_commands.call_count == 2
+        assert clear_commands.call_args_list[0].kwargs == {"guild": None}
+        assert clear_commands.call_args_list[1].kwargs["guild"].id == 60001
+    finally:
         await bot.database.close()
 
 
