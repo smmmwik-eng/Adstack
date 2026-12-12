@@ -34,7 +34,7 @@ class ConfigurationModal(discord.ui.Modal, title="AdStack Server Configuration")
         default="require_invite=on; require_valid_invite=on",
     )
     specific_invite = discord.ui.TextInput(
-        label="Required invite code (if specific invite is ON)",
+        label="Invite code (required if enabled)",
         required=False,
         max_length=100,
     )
