@@ -1,10 +1,60 @@
 import asyncio
 import logging
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
+
+import discord
+import pytest
 
 from app.bot import AdStackBot
-from app.services.admin_logs import AdminLogHandler
+from app.services.admin_logs import (
+    ADMIN_LOG_PING_ROLE_ID,
+    AdminLogHandler,
+    send_admin_log,
+)
+
+
+@pytest.mark.parametrize("category", ["reports", "blacklist", "adpass"])
+@pytest.mark.asyncio
+async def test_selected_admin_log_categories_ping_only_the_configured_role(category):
+    channel = SimpleNamespace(send=AsyncMock())
+    bot = SimpleNamespace(
+        settings=SimpleNamespace(
+            admin_reports_channel_id=100,
+            admin_blacklist_channel_id=100,
+            admin_adpass_channel_id=100,
+        ),
+        get_channel=Mock(return_value=channel),
+    )
+
+    await send_admin_log(bot, category, "Test", "Details")
+
+    kwargs = channel.send.await_args.kwargs
+    assert kwargs["content"] == f"<@&{ADMIN_LOG_PING_ROLE_ID}>"
+    assert [role.id for role in kwargs["allowed_mentions"].roles] == [
+        ADMIN_LOG_PING_ROLE_ID
+    ]
+    assert kwargs["allowed_mentions"].everyone is False
+    assert kwargs["allowed_mentions"].users is False
+    assert kwargs["allowed_mentions"].replied_user is False
+
+
+@pytest.mark.asyncio
+async def test_other_admin_log_categories_do_not_ping_roles():
+    channel = SimpleNamespace(send=AsyncMock())
+    bot = SimpleNamespace(
+        settings=SimpleNamespace(admin_warning_channel_id=100),
+        get_channel=Mock(return_value=channel),
+    )
+
+    await send_admin_log(bot, "warnings", "Test", "Details")
+
+    kwargs = channel.send.await_args.kwargs
+    assert "content" not in kwargs
+    assert (
+        kwargs["allowed_mentions"].to_dict()
+        == discord.AllowedMentions.none().to_dict()
+    )
 
 
 def test_admin_log_handler_ignores_discord_transport_and_own_logs():

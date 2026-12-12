@@ -7,6 +7,8 @@ from app.services.embeds import branded_embed
 
 
 LOG = logging.getLogger("adstack.admin_logs")
+ADMIN_LOG_PING_ROLE_ID = 1581279168937852990
+PINGED_LOG_CATEGORIES = {"adpass", "blacklist", "reports"}
 
 
 async def send_admin_log(
@@ -55,6 +57,17 @@ async def send_admin_log(
         if existing_message:
             await existing_message.edit(embed=embed)
             return existing_message
+        if category in PINGED_LOG_CATEGORIES:
+            return await channel.send(
+                content=f"<@&{ADMIN_LOG_PING_ROLE_ID}>",
+                embed=embed,
+                allowed_mentions=discord.AllowedMentions(
+                    everyone=False,
+                    users=False,
+                    roles=[discord.Object(id=ADMIN_LOG_PING_ROLE_ID)],
+                    replied_user=False,
+                ),
+            )
         return await channel.send(
             embed=embed,
             allowed_mentions=discord.AllowedMentions.none(),
