@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import time
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
@@ -724,3 +724,27 @@ async def test_large_invite_index_and_rate_limit_dataset(session_factory):
             f"10k invite lookup: {index_lookup_ms:.2f}ms; "
             f"50k-row rate count: {rate_count_ms:.2f}ms"
         )
+
+
+@pytest.mark.asyncio
+async def test_network_blacklist_dm_includes_support_server_button():
+    from app.cogs.advertising_listener import AdvertisingListener
+
+    send = AsyncMock()
+    message = SimpleNamespace(
+        author=SimpleNamespace(send=send),
+        guild=SimpleNamespace(id=1),
+    )
+    listener = AdvertisingListener(SimpleNamespace())
+
+    await listener._send_advertisement_dm(
+        message,
+        "User is restricted from the AdStack network.",
+    )
+
+    send.assert_awaited_once()
+    call = send.await_args
+    button = call.kwargs["view"].children[0]
+    assert call.kwargs["embed"].title == "You are blacklisted from AdStack"
+    assert button.label == "Support Server"
+    assert button.url == "https://discord.gg/tKtcnEpB79"
