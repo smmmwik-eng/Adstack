@@ -12,6 +12,21 @@ from app.services.embeds import branded_embed
 from app.services.reporting import publish_advertisement_log, publish_report
 
 
+SUPPORT_SERVER_URL = "https://discord.gg/tKtcnEpB79"
+
+
+class SupportServerView(discord.ui.View):
+    def __init__(self) -> None:
+        super().__init__(timeout=None)
+        self.add_item(
+            discord.ui.Button(
+                label="Support Server",
+                style=discord.ButtonStyle.link,
+                url=SUPPORT_SERVER_URL,
+            )
+        )
+
+
 class AdvertisingListener(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -208,18 +223,21 @@ class AdvertisingListener(commands.Cog):
         title: str = "Your advertisement was deleted",
     ) -> None:
         try:
-            if "restricted from the AdStack network" in reason:
+            is_network_blacklist = "restricted from the AdStack network" in reason
+            if is_network_blacklist:
                 title = "You are blacklisted from AdStack"
                 reason = (
                     "You are blacklisted from posting ads across AdStack. "
                     "Contact AdStack support if you believe this is a mistake."
                 )
-            await message.author.send(
-                embed=branded_embed(
-                    f"Your advertisement was removed from the server.\n\nReason: {reason}",
-                    title=title,
-                )
+            embed = branded_embed(
+                f"Your advertisement was removed from the server.\n\nReason: {reason}",
+                title=title,
             )
+            if is_network_blacklist:
+                await message.author.send(embed=embed, view=SupportServerView())
+            else:
+                await message.author.send(embed=embed)
         except discord.Forbidden:
             structlog.get_logger().warning(
                 "channel_advertisement_dm_forbidden",
