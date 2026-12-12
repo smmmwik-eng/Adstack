@@ -263,10 +263,18 @@ async def test_release_command_modules_register_without_removed_commands():
         "app.commands.update",
     )
     try:
-        from app.services.server_setup import ConfigurationModal, SetupView
+        from app.services.server_setup import (
+            CONFIG_TOGGLES,
+            RuleDetailsModal,
+            RulesConfigurationView,
+            SetupView,
+        )
 
-        modal = ConfigurationModal(SetupView(bot, 12345, None))
-        assert modal.title == "AdStack Server Configuration"
+        setup_view = SetupView(bot, 12345, None)
+        toggle_view = RulesConfigurationView(setup_view)
+        modal = RuleDetailsModal(setup_view, set(CONFIG_TOGGLES))
+        assert len(toggle_view.children) == 1
+        assert modal.title == "Configure enabled rules"
         for extension in extensions:
             await bot.load_extension(extension)
         registered = [command.name for command in bot.tree.get_commands()]

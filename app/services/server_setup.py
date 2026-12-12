@@ -16,80 +16,179 @@ CONFIG_TOGGLES = (
     "spam_protection",
 )
 
+CONFIG_TOGGLE_OPTIONS = (
+    ("require_invite", "Require an invite", "Ads must include an invite code."),
+    ("require_valid_invite", "Require a valid invite", "Reject invalid or expired invite codes."),
+    ("require_specific_invite", "Require a specific invite", "Only accept the configured invite code."),
+    ("block_inappropriate", "Block inappropriate words", "Reject ads containing blocked words."),
+    ("block_external_links", "Block external links", "Reject ads linking to blocked domains."),
+    ("duplicate_detection", "Detect duplicate ads", "Reject ads already submitted to the network."),
+    ("spam_protection", "Enable spam cooldown", "Limit how often users can submit ads."),
+)
 
-class ConfigurationModal(discord.ui.Modal, title="AdStack Server Configuration"):
-    blocked_words = discord.ui.TextInput(
-        label="Blocked words (comma separated)", required=False, max_length=500
-    )
-    blocked_domains = discord.ui.TextInput(
-        label="Blocked domains (comma separated)", required=False, max_length=500
-    )
-    cooldown = discord.ui.TextInput(
-        label="Local cooldown seconds", required=True, default="30", max_length=5
-    )
-    settings = discord.ui.TextInput(
-        label="Toggle name=on/off; separate with semicolons",
-        required=False,
-        max_length=600,
-        default="require_invite=on; require_valid_invite=on",
-    )
-    specific_invite = discord.ui.TextInput(
-        label="Invite code (required if enabled)",
-        required=False,
-        max_length=100,
-    )
 
+class RulesConfigurationView(discord.ui.View):
     def __init__(self, setup_view, wizard=None):
+        super().__init__(timeout=300)
+        self.setup_view = setup_view
+        self.wizard = wizard
+        self.owner_id = wizard.owner_id if wizard else None
+        self.add_item(RulesToggleSelect(self))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if self.owner_id is None or interaction.user.id == self.owner_id:
+            return True
+        await send_embed(
+            interaction,
+            "Only this server's owner can use its setup panel.",
+            ephemeral=True,
+        )
+        return False
+
+
+class RulesToggleSelect(discord.ui.Select):
+    def __init__(self, rules_view: RulesConfigurationView):
+        self.rules_view = rules_view
+        options = [
+            discord.SelectOption(
+                label=label,
+                value=name,
+                description=description,
+                default=rules_view.setup_view.toggles[name],
+            )
+            for name, label, description in CONFIG_TOGGLE_OPTIONS
+        ]
+        super().__init__(
+            placeholder="Choose enabled settings",
+            min_values=0,
+            max_values=len(options),
+            options=options,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        enabled = set(self.values)
+        if enabled.intersection(
+            {
+                "require_specific_invite",
+                "block_inappropriate",
+                "block_external_links",
+                "spam_protection",
+            }
+        ):
+            await interaction.response.send_modal(
+                RuleDetailsModal(
+                    self.rules_view.setup_view,
+                    enabled,
+                    wizard=self.rules_view.wizard,
+                )
+            )
+            return
+
+        self.rules_view.setup_view.toggles = {
+            name: name in enabled for name in CONFIG_TOGGLES
+        }
+        await send_embed(
+            interaction,
+            "Rule settings staged. Review them before saving.",
+            view=self.rules_view.wizard or SaveConfigurationView(self.rules_view.setup_view),
+            ephemeral=True,
+        )
+
+
+class RuleDetailsModal(discord.ui.Modal, title="Configure enabled rules"):
+    def __init__(self, setup_view, enabled: set[str], wizard=None):
         super().__init__()
         self.setup_view = setup_view
         self.wizard = wizard
-        self.blocked_words.default = ", ".join(setup_view.blocked_words)
-        self.blocked_domains.default = ", ".join(setup_view.blocked_domains)
-        self.cooldown.default = str(setup_view.cooldown_seconds)
-        self.settings.default = "; ".join(
-            f"{name}={'on' if setup_view.toggles[name] else 'off'}"
-            for name in CONFIG_TOGGLES
+        self.enabled = {name: name in enabled for name in CONFIG_TOGGLES}
+        self.inputs = {}
+
+        if self.enabled["require_specific_invite"]:
+            self._add_input(
+                "required_invite_code",
+                "Required invite code",
+                setup_view.required_invite_code or "",
+                required=True,
+                max_length=100,
+            )
+        if self.enabled["block_inappropriate"]:
+            self._add_input(
+                "blocked_words",
+                "Blocked words (comma separated)",
+                ", ".join(setup_view.blocked_words)[:500],
+                max_length=500,
+            )
+        if self.enabled["block_external_links"]:
+            self._add_input(
+                "blocked_domains",
+                "Blocked domains (comma separated)",
+                ", ".join(setup_view.blocked_domains)[:500],
+                max_length=500,
+            )
+        if self.enabled["spam_protection"]:
+            self._add_input(
+                "cooldown_seconds",
+                "Spam cooldown in seconds",
+                str(setup_view.cooldown_seconds),
+                required=True,
+                max_length=5,
+            )
+
+    def _add_input(
+        self,
+        name: str,
+        label: str,
+        default: str,
+        *,
+        required: bool = False,
+        max_length: int,
+    ) -> None:
+        field = discord.ui.TextInput(
+            label=label,
+            default=default,
+            required=required,
+            max_length=max_length,
         )
-        self.specific_invite.default = setup_view.required_invite_code or ""
+        self.add_item(field)
+        self.inputs[name] = field
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if self.wizard and interaction.user.id != self.wizard.owner_id:
             await send_embed(interaction, "Only this server's owner can use this setup panel.", ephemeral=True)
             return
-        try:
-            cooldown = max(0, min(int(str(self.cooldown)), 86400))
-        except ValueError:
-            await send_embed(interaction, "Cooldown must be a whole number.", ephemeral=True)
-            return
-        words = [value.strip() for value in str(self.blocked_words).split(",") if value.strip()]
-        domains = [value.strip().lower() for value in str(self.blocked_domains).split(",") if value.strip()]
-        toggles = dict(self.setup_view.toggles)
-        for assignment in str(self.settings).replace(",", ";").split(";"):
-            assignment = assignment.strip()
-            if not assignment:
-                continue
-            if "=" not in assignment:
-                await send_embed(interaction,
-                    f"Invalid setting `{assignment}`; use name=on or name=off.",
-                    ephemeral=True,
-                )
-                return
-            key, value = (part.strip().lower() for part in assignment.split("=", 1))
-            if key not in toggles or value not in {"on", "off", "true", "false"}:
-                await send_embed(interaction,
-                    f"Invalid setting `{assignment}`; use one of the listed names with on/off.",
-                    ephemeral=True,
-                )
-                return
-            toggles[key] = value in {"on", "true"}
 
-        self.setup_view.blocked_words = words
-        self.setup_view.blocked_domains = domains
-        self.setup_view.cooldown_seconds = cooldown
-        self.setup_view.required_invite_code = str(self.specific_invite).strip() or None
-        self.setup_view.toggles = toggles
+        if "cooldown_seconds" in self.inputs:
+            try:
+                cooldown = max(
+                    0, min(int(str(self.inputs["cooldown_seconds"])), 86400)
+                )
+            except ValueError:
+                await send_embed(
+                    interaction,
+                    "Cooldown must be a whole number.",
+                    ephemeral=True,
+                )
+                return
+            self.setup_view.cooldown_seconds = cooldown
+        if "blocked_words" in self.inputs:
+            self.setup_view.blocked_words = [
+                value.strip()
+                for value in str(self.inputs["blocked_words"]).split(",")
+                if value.strip()
+            ]
+        if "blocked_domains" in self.inputs:
+            self.setup_view.blocked_domains = [
+                value.strip().lower()
+                for value in str(self.inputs["blocked_domains"]).split(",")
+                if value.strip()
+            ]
+        if "required_invite_code" in self.inputs:
+            self.setup_view.required_invite_code = (
+                str(self.inputs["required_invite_code"]).strip() or None
+            )
+        self.setup_view.toggles = self.enabled
         await send_embed(interaction,
-            "Settings staged. Review them and press **Save configuration** to persist.",
+            "Rule settings staged. Review them and press **Save configuration** to persist.",
             view=self.wizard or SaveConfigurationView(self.setup_view),
             ephemeral=True,
         )
@@ -123,9 +222,14 @@ class SetupView(discord.ui.View):
         self.add_item(ChannelSelect(self, "logging"))
         self.add_item(ChannelSelect(self, "moderation"))
 
-    @discord.ui.button(label="Edit moderation text", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Edit rule settings", style=discord.ButtonStyle.primary)
     async def edit(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.send_modal(ConfigurationModal(self))
+        await send_embed(
+            interaction,
+            "Select the rules to enable. Any extra details will be requested next.",
+            view=RulesConfigurationView(self),
+            ephemeral=True,
+        )
 
     @discord.ui.button(label="Review changes", style=discord.ButtonStyle.primary)
     async def review(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
@@ -356,8 +460,11 @@ class SetupDMView(discord.ui.View):
 
     @discord.ui.button(label="2 · Rules", style=discord.ButtonStyle.primary)
     async def rules(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        await interaction.response.send_modal(
-            ConfigurationModal(self.setup_view, wizard=self)
+        await send_embed(
+            interaction,
+            "Select the rules to enable. Any extra details will be requested next.",
+            view=RulesConfigurationView(self.setup_view, wizard=self),
+            ephemeral=True,
         )
 
     @discord.ui.button(label="3 · Permissions", style=discord.ButtonStyle.primary)
