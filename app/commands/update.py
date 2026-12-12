@@ -37,7 +37,13 @@ class UpdateConfirmationView(discord.ui.View):
                     user_id=owner_id,
                 )
         if interaction.message:
-            await interaction.message.edit(view=None)
+            try:
+                await interaction.message.edit(view=None)
+            except discord.NotFound:
+                structlog.get_logger().info(
+                    "update_confirmation_message_missing",
+                    user_id=interaction.user.id,
+                )
         await send_embed(
             interaction,
             f"Update sent to {sent} server owner(s); {failed} DM(s) failed.",

@@ -18,10 +18,17 @@ from app.models import (
     Membership,
     MessageBlacklist,
     RateLimit,
+    Restriction,
     ServerConfiguration,
     User,
 )
-from app.services.membership import active_membership, ensure_user, remove_plus, set_plus
+from app.services.membership import (
+    active_membership,
+    ensure_user,
+    remove_plus,
+    set_global_blacklist_status,
+    set_plus,
+)
 from app.services.permissions import Permissions
 from app.services.rate_limit import cooldown_remaining, recent_submission_count
 from app.services.advertising import submit_advertisement
@@ -120,6 +127,61 @@ async def test_ensure_user_is_idempotent_and_preserves_restrictions(session_fact
         assert updated.globally_blacklisted is True
         assert await session.scalar(
             select(func.count()).select_from(User).where(User.discord_id == 10004)
+        ) == 1
+
+
+@pytest.mark.asyncio
+async def test_global_blacklist_status_updates_flag_and_active_restrictions(
+    session_factory,
+):
+    async with session_factory() as session:
+        user = await ensure_user(session, 10006, "blacklisted")
+        user.globally_blacklisted = True
+        restriction = Restriction(
+            user_id=10006,
+            restriction_type="global_user",
+            reason="Moderation action",
+            active=True,
+        )
+        session.add(restriction)
+        await session.commit()
+
+        was_blacklisted, changed = await set_global_blacklist_status(
+            session,
+            10006,
+            "blacklisted",
+            False,
+            "Admin action",
+        )
+        assert was_blacklisted and changed
+        assert user.globally_blacklisted is False
+        assert restriction.active is False
+        await session.commit()
+
+        was_blacklisted, changed = await set_global_blacklist_status(
+            session,
+            10006,
+            "blacklisted",
+            False,
+            "Admin action",
+        )
+        assert not was_blacklisted and not changed
+
+        was_blacklisted, changed = await set_global_blacklist_status(
+            session,
+            10006,
+            "blacklisted",
+            True,
+            "Admin action",
+        )
+        assert not was_blacklisted and changed
+        assert user.globally_blacklisted is True
+        assert await session.scalar(
+            select(func.count()).select_from(Restriction).where(
+                Restriction.user_id == 10006,
+                Restriction.restriction_type == "global_user",
+                Restriction.active.is_(True),
+            )
         ) == 1
 
 
@@ -270,7 +332,12 @@ async def test_release_command_modules_register_without_removed_commands():
         for extension in extensions:
             await bot.load_extension(extension)
         registered = [command.name for command in bot.tree.get_commands()]
+        modify = bot.tree.get_command("modify")
         assert len(registered) == len(set(registered))
+        assert {
+            choice.value
+            for choice in modify._params["status"].choices
+        } == {"active", "inactive", "blacklist", "unblacklist"}
         assert set(registered) == {
             "ping",
             "setting",

@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
-from app.models import Membership, User
+from app.models import Membership, Restriction, User
 
 
 async def _lock_membership_updates(session, discord_id: int) -> None:
@@ -106,3 +106,45 @@ async def remove_plus(session, discord_id: int, reason: str) -> Membership:
     session.add(membership)
     await session.flush()
     return membership
+
+
+async def set_global_blacklist_status(
+    session,
+    discord_id: int,
+    username: str | None,
+    blacklisted: bool,
+    reason: str,
+) -> tuple[bool, bool]:
+    user = await ensure_user(session, discord_id, username)
+    active_restrictions = list(
+        (
+            await session.scalars(
+                select(Restriction).where(
+                    Restriction.user_id == discord_id,
+                    Restriction.restriction_type == "global_user",
+                    Restriction.active.is_(True),
+                )
+            )
+        ).all()
+    )
+    was_blacklisted = user.globally_blacklisted or bool(active_restrictions)
+
+    if blacklisted:
+        changed = not user.globally_blacklisted or not active_restrictions
+        user.globally_blacklisted = True
+        if not active_restrictions:
+            session.add(
+                Restriction(
+                    user_id=discord_id,
+                    restriction_type="global_user",
+                    reason=reason,
+                    active=True,
+                )
+            )
+    else:
+        changed = user.globally_blacklisted or bool(active_restrictions)
+        user.globally_blacklisted = False
+        for restriction in active_restrictions:
+            restriction.active = False
+
+    return was_blacklisted, changed
