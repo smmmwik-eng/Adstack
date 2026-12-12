@@ -217,10 +217,14 @@ class AdStackBot(commands.AutoShardedBot):
                 (category, level, logger_name, message)
             )
         except asyncio.QueueFull:
-            logging.getLogger("adstack.admin_logs").error(
-                "Admin log queue full; dropping record",
-                extra={"category": category, "source_logger": logger_name},
-            )
+            try:
+                self._admin_log_queue.get_nowait()
+                self._admin_log_queue.task_done()
+                self._admin_log_queue.put_nowait(
+                    (category, level, logger_name, message)
+                )
+            except (asyncio.QueueEmpty, asyncio.QueueFull):
+                return
 
     async def _run_admin_log_queue(self) -> None:
         aggregates: dict[
