@@ -43,6 +43,7 @@ class AdStackBot(commands.AutoShardedBot):
         self._admin_log_handler: AdminLogHandler | None = None
         self._admin_log_task: asyncio.Task | None = None
         self.commands_synced = False
+        self._guild_command_overrides_cleared = False
 
     async def setup_hook(self) -> None:
         self._admin_log_handler = AdminLogHandler(self)
@@ -130,6 +131,8 @@ class AdStackBot(commands.AutoShardedBot):
 
     async def on_ready(self) -> None:
         structlog.get_logger().info("bot_ready", user=str(self.user), guilds=len(self.guilds))
+        if not self._guild_command_overrides_cleared:
+            await self.sync_application_commands()
         if not self._activity_restored:
             try:
                 async with self.database.sessions() as session:
@@ -171,11 +174,21 @@ class AdStackBot(commands.AutoShardedBot):
                     guild=discord.Object(id=self.settings.admin_guild_id)
                 )
                 scoped_count = len(scoped)
+            overrides_cleared = False
+            if self.guilds:
+                admin_guild_id = self.settings.admin_guild_id
+                for guild in self.guilds:
+                    if guild.id == admin_guild_id:
+                        continue
+                    await self.tree.sync(guild=discord.Object(id=guild.id))
+                overrides_cleared = True
             self.commands_synced = True
+            self._guild_command_overrides_cleared = overrides_cleared
             structlog.get_logger().info(
                 "application_commands_synced",
                 count=len(commands_synced),
                 admin_guild_count=scoped_count,
+                guild_overrides_cleared=overrides_cleared,
             )
         except discord.HTTPException as exc:
             self.commands_synced = False
