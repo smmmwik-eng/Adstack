@@ -73,7 +73,7 @@ class AdminLogHandler(logging.Handler):
         self.bot = bot
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.name.startswith("adstack.admin_logs"):
+        if record.name.startswith(("adstack.admin_logs", "discord.http", "discord.gateway")):
             return
         try:
             message = self.format(record)
