@@ -8,17 +8,27 @@ import structlog
 from discord.ext import commands, tasks
 from sqlalchemy import select
 
+from app.cogs.advertising_listener import SUPPORT_SERVER_URL
 from app.config import Settings
 from app.db import Database
 from app.models import BotEvent, Membership, Server
 from app.services.admin_logs import AdminLogHandler, send_admin_log
-from app.services.embeds import send_embed
+from app.services.embeds import branded_embed, send_embed
 from app.services.permissions import Permissions
+
+
+BOT_INVITE_URL = (
+    "https://discord.com/oauth2/authorize"
+    "?client_id=1579432722072600759"
+    "&scope=bot%20applications.commands"
+    "&permissions=27649"
+)
 
 
 class AdStackBot(commands.AutoShardedBot):
     def __init__(self, settings: Settings):
         intents = discord.Intents.default()
+        intents.members = True
         intents.message_content = True
         super().__init__(
             command_prefix=commands.when_mentioned,
@@ -339,6 +349,53 @@ class AdStackBot(commands.AutoShardedBot):
 
     async def on_disconnect(self) -> None:
         structlog.get_logger().warning("gateway_disconnected")
+
+    async def on_member_join(self, member: discord.Member) -> None:
+        guild = member.guild
+        if guild.id == self.settings.admin_guild_id:
+            return
+
+        embed = branded_embed(
+            "This server uses AdStack to monitor its ads channel and help keep "
+            "advertising safe.",
+            title=f"Welcome to {guild.name}!",
+        )
+        embed.set_footer(
+            text=f"This message was sent from {guild.name}",
+            icon_url=guild.icon.url if guild.icon else None,
+        )
+
+        view = discord.ui.View(timeout=None)
+        view.add_item(
+            discord.ui.Button(
+                label="Support Server",
+                style=discord.ButtonStyle.link,
+                url=SUPPORT_SERVER_URL,
+            )
+        )
+        view.add_item(
+            discord.ui.Button(
+                label="Invite AdStack",
+                style=discord.ButtonStyle.link,
+                url=BOT_INVITE_URL,
+            )
+        )
+        try:
+            await member.send(embed=embed, view=view)
+        except discord.Forbidden as exc:
+            structlog.get_logger().warning(
+                "member_welcome_dm_forbidden",
+                guild_id=guild.id,
+                member_id=member.id,
+                error=str(exc),
+            )
+        except discord.HTTPException as exc:
+            structlog.get_logger().exception(
+                "member_welcome_dm_failed",
+                guild_id=guild.id,
+                member_id=member.id,
+                error=str(exc),
+            )
 
     async def on_guild_join(self, guild: discord.Guild) -> None:
         try:
