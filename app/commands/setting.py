@@ -13,14 +13,14 @@ class Setting(commands.Cog):
 
     @app_commands.command(
         name="setting",
-        description="DM this server owner the AdStack rules setup panel",
+        description="DM this server owner the Adflux rules setup panel",
     )
     @app_commands.check(require_server_administrator)
     async def setting(self, interaction: discord.Interaction) -> None:
         if interaction.guild is None:
             await send_embed(
                 interaction,
-                "The server settings panel is unavailable. Please contact AdStack support.",
+                "The server settings panel is unavailable. Please contact Adflux support.",
                 ephemeral=True,
             )
             return

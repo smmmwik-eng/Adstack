@@ -10,7 +10,7 @@ class Profile(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="profile", description="View your AdStack profile")
+    @app_commands.command(name="profile", description="View your Adflux profile")
     async def profile(self, interaction: discord.Interaction) -> None:
         user = interaction.user
         async with self.bot.database.sessions() as session:
@@ -18,16 +18,16 @@ class Profile(commands.Cog):
             membership = await active_membership(session, user.id)
             await session.commit()
         embed = branded_embed(
-            "You have an active AdPlus membership."
+            "You have an active Adflux+ membership."
             if membership
-            else "You don't have an active AdPlus membership.",
+            else "You don't have an active Adflux+ membership.",
             title=user.display_name,
             interaction=interaction,
         )
         embed.add_field(name="User ID", value=str(profile_record.discord_id), inline=True)
         embed.add_field(
             name="Membership Status",
-            value="AdPlus" if membership else "Free",
+            value="Adflux+" if membership else "Free",
             inline=True,
         )
         if membership:

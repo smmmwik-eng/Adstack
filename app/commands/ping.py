@@ -11,7 +11,7 @@ class Ping(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="ping", description="Measure AdStack response time")
+    @app_commands.command(name="ping", description="Measure Adflux response time")
     async def ping(self, interaction: discord.Interaction) -> None:
         started = time.perf_counter()
         await interaction.response.defer(ephemeral=True)

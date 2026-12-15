@@ -16,7 +16,7 @@ class SetChannel(commands.Cog):
         name="setchannel",
         description="Set the server's advertising and logging channels",
     )
-    @app_commands.describe(ads="Where members post advertisements", logs="Where AdStack logs activity")
+    @app_commands.describe(ads="Where members post advertisements", logs="Where Adflux logs activity")
     @app_commands.check(require_server_administrator)
     async def setchannel(
         self,

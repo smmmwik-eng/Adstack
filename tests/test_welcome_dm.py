@@ -50,13 +50,13 @@ async def test_member_join_sends_welcome_embed_with_server_footer_and_links():
     assert embed.footer.text == "This message was sent from Example Server"
     assert embed.footer.icon_url == guild.icon.url
     buttons = sent["view"].children
-    assert [button.label for button in buttons] == ["Support Server", "Invite AdStack"]
+    assert [button.label for button in buttons] == ["Support Server", "Invite Adflux"]
     assert [button.url for button in buttons] == [SUPPORT_SERVER_URL, BOT_INVITE_URL]
 
 
 @pytest.mark.asyncio
 async def test_member_join_does_not_dm_members_of_admin_server():
-    guild = SimpleNamespace(id=99, name="AdStack Admin", icon=None)
+    guild = SimpleNamespace(id=99, name="Adflux Admin", icon=None)
     member = SimpleNamespace(guild=guild, id=42, send=AsyncMock())
     bot = SimpleNamespace(settings=SimpleNamespace(admin_guild_id=99))
 

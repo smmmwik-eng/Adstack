@@ -1,2 +1,2 @@
-"""AdStack Discord bot."""
+"""Adflux Discord bot."""
 

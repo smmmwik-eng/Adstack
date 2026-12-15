@@ -12,22 +12,33 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models import (
     Advertisement,
+    AdDelivery,
     AdReport,
     Base,
     InvitationIndex,
     Membership,
     MessageBlacklist,
     RateLimit,
+    Restriction,
+    ScheduledAdvertisement,
     ServerConfiguration,
     User,
 )
-from app.services.membership import active_membership, ensure_user, remove_plus, set_plus
+from app.services.membership import (
+    active_membership,
+    ensure_user,
+    remove_plus,
+    set_global_blacklist_status,
+    set_plus,
+)
 from app.services.permissions import Permissions
 from app.services.rate_limit import cooldown_remaining, recent_submission_count
 from app.services.advertising import submit_advertisement
 from app.services.moderation import content_hash
 from app.services.discovery import validate_indexed_invite
 from app.services.reporting import delete_reported_copies
+from app.services.scheduling import set_schedule_enabled
+from app.cogs.network import Network
 
 
 @pytest_asyncio.fixture
@@ -120,6 +131,61 @@ async def test_ensure_user_is_idempotent_and_preserves_restrictions(session_fact
         assert updated.globally_blacklisted is True
         assert await session.scalar(
             select(func.count()).select_from(User).where(User.discord_id == 10004)
+        ) == 1
+
+
+@pytest.mark.asyncio
+async def test_global_blacklist_status_updates_flag_and_active_restrictions(
+    session_factory,
+):
+    async with session_factory() as session:
+        user = await ensure_user(session, 10006, "blacklisted")
+        user.globally_blacklisted = True
+        restriction = Restriction(
+            user_id=10006,
+            restriction_type="global_user",
+            reason="Moderation action",
+            active=True,
+        )
+        session.add(restriction)
+        await session.commit()
+
+        was_blacklisted, changed = await set_global_blacklist_status(
+            session,
+            10006,
+            "blacklisted",
+            False,
+            "Admin action",
+        )
+        assert was_blacklisted and changed
+        assert user.globally_blacklisted is False
+        assert restriction.active is False
+        await session.commit()
+
+        was_blacklisted, changed = await set_global_blacklist_status(
+            session,
+            10006,
+            "blacklisted",
+            False,
+            "Admin action",
+        )
+        assert not was_blacklisted and not changed
+
+        was_blacklisted, changed = await set_global_blacklist_status(
+            session,
+            10006,
+            "blacklisted",
+            True,
+            "Admin action",
+        )
+        assert not was_blacklisted and changed
+        assert user.globally_blacklisted is True
+        assert await session.scalar(
+            select(func.count()).select_from(Restriction).where(
+                Restriction.user_id == 10006,
+                Restriction.restriction_type == "global_user",
+                Restriction.active.is_(True),
+            )
         ) == 1
 
 
@@ -219,7 +285,7 @@ def test_owner_check_uses_exact_user_id_not_admin_flags():
         user=SimpleNamespace(
             id=9999,
             guild_permissions=SimpleNamespace(administrator=True),
-            roles=[SimpleNamespace(name="AdStack Owner")],
+            roles=[SimpleNamespace(name="Adflux Owner")],
         )
     )
     actual_owner = SimpleNamespace(user=SimpleNamespace(id=1234))
@@ -265,6 +331,7 @@ async def test_release_command_modules_register_without_removed_commands():
     try:
         from app.services.server_setup import (
             CONFIG_TOGGLES,
+            ConfigurationModal,
             RuleDetailsModal,
             RulesConfigurationView,
             SetupView,
@@ -275,10 +342,17 @@ async def test_release_command_modules_register_without_removed_commands():
         modal = RuleDetailsModal(setup_view, set(CONFIG_TOGGLES))
         assert len(toggle_view.children) == 1
         assert modal.title == "Configure enabled rules"
+        configuration_modal = ConfigurationModal()
+        assert configuration_modal.title == "Adflux Server Configuration"
         for extension in extensions:
             await bot.load_extension(extension)
         registered = [command.name for command in bot.tree.get_commands()]
+        modify = bot.tree.get_command("modify")
         assert len(registered) == len(set(registered))
+        assert {
+            choice.value
+            for choice in modify._params["status"].choices
+        } == {"active", "inactive", "blacklist", "unblacklist"}
         assert set(registered) == {
             "ping",
             "setting",
@@ -570,7 +644,7 @@ async def test_network_blacklisted_ad_is_rejected_before_it_is_recorded(session_
     )
 
     assert result.accepted is False
-    assert "blocked across the AdStack network" in result.message
+    assert "blocked across the Adflux network" in result.message
     async with session_factory() as session:
         assert await session.scalar(
             select(func.count())
@@ -659,6 +733,187 @@ async def test_configured_blocked_words_reject_ads(session_factory):
 
 
 @pytest.mark.asyncio
+async def test_editing_an_ad_rechecks_rules_and_updates_its_existing_record(session_factory):
+    guild_id = 70031
+    channel_id = 70032
+    message_id = 70033
+    advertiser_id = 70034
+    async with session_factory() as session:
+        session.add(
+            ServerConfiguration(
+                guild_id=guild_id,
+                require_invite=False,
+                require_valid_invite=False,
+                block_inappropriate=True,
+                blocked_words=[],
+                spam_protection=True,
+                cooldown_seconds=3600,
+                duplicate_detection=True,
+            )
+        )
+        await session.commit()
+
+    bot = SimpleNamespace(
+        database=SimpleNamespace(sessions=session_factory),
+        settings=SimpleNamespace(
+            global_ad_limit=1,
+            global_ad_window_seconds=3600,
+        ),
+    )
+    initial = await submit_advertisement(
+        bot,
+        guild_id=guild_id,
+        advertiser_id=advertiser_id,
+        username="editor",
+        content="Original advertisement",
+        member_role_ids=set(),
+        channel_id=channel_id,
+        message_id=message_id,
+    )
+    edited = await submit_advertisement(
+        bot,
+        guild_id=guild_id,
+        advertiser_id=advertiser_id,
+        username="editor",
+        content="Updated advertisement",
+        member_role_ids=set(),
+        channel_id=channel_id,
+        message_id=message_id,
+    )
+    assert initial.accepted
+    assert edited.accepted
+    assert edited.advertisement_id == initial.advertisement_id
+
+    async with session_factory() as session:
+        config = await session.scalar(
+            select(ServerConfiguration).where(
+                ServerConfiguration.guild_id == guild_id
+            )
+        )
+        config.blocked_words = ["banned"]
+        await session.commit()
+
+    rejected_edit = await submit_advertisement(
+        bot,
+        guild_id=guild_id,
+        advertiser_id=advertiser_id,
+        username="editor",
+        content="This updated ad is banned",
+        member_role_ids=set(),
+        channel_id=channel_id,
+        message_id=message_id,
+    )
+    assert not rejected_edit.accepted
+    assert rejected_edit.advertisement_id == initial.advertisement_id
+    async with session_factory() as session:
+        rows = list((await session.scalars(
+            select(Advertisement).where(
+                Advertisement.guild_id == guild_id,
+                Advertisement.channel_id == channel_id,
+                Advertisement.message_id == message_id,
+            )
+        )).all())
+        assert len(rows) == 1
+        assert rows[0].status == "rejected"
+        assert rows[0].content == "This updated ad is banned"
+
+
+@pytest.mark.asyncio
+async def test_schedule_pause_cancels_pending_deliveries_and_resume_restarts_interval(
+    session_factory,
+):
+    now = datetime.now(timezone.utc)
+    async with session_factory() as session:
+        schedule = ScheduledAdvertisement(
+            user_id=71001,
+            content="Scheduled ad",
+            content_hash=content_hash("Scheduled ad"),
+            interval_hours=5,
+            next_run_at=now - timedelta(minutes=5),
+            enabled=True,
+        )
+        session.add(schedule)
+        await session.flush()
+        delivery = AdDelivery(
+            scheduled_ad_id=schedule.id,
+            advertiser_id=71001,
+            content_hash=schedule.content_hash,
+            guild_id=71002,
+            channel_id=71003,
+            run_at=schedule.next_run_at,
+            status="pending",
+        )
+        session.add(delivery)
+        await session.commit()
+        schedule_id = schedule.id
+
+        paused, changed = await set_schedule_enabled(
+            session,
+            user_id=71001,
+            enabled=False,
+            now=now,
+        )
+        assert changed
+        assert paused is not None and not paused.enabled
+        saved_delivery = await session.get(AdDelivery, delivery.id)
+        assert saved_delivery.status == "cancelled"
+
+        resumed_at = now + timedelta(minutes=30)
+        resumed, changed = await set_schedule_enabled(
+            session,
+            user_id=71001,
+            enabled=True,
+            now=resumed_at,
+        )
+        assert changed
+        assert resumed is not None and resumed.enabled
+        assert resumed.next_run_at == resumed_at + timedelta(hours=5)
+        assert resumed.id == schedule_id
+
+
+@pytest.mark.asyncio
+async def test_periodic_invite_check_only_verifies_stale_valid_invites(session_factory):
+    now = datetime.now(timezone.utc)
+    async with session_factory() as session:
+        session.add_all(
+            [
+                InvitationIndex(
+                    guild_id=72001,
+                    invite_code="stale-valid",
+                    server_name="Stale server",
+                    valid=True,
+                    last_verified_at=now - timedelta(days=2),
+                ),
+                InvitationIndex(
+                    guild_id=72002,
+                    invite_code="fresh-valid",
+                    server_name="Fresh server",
+                    valid=True,
+                    last_verified_at=now,
+                ),
+                InvitationIndex(
+                    guild_id=72003,
+                    invite_code="stale-invalid",
+                    server_name="Already invalid server",
+                    valid=False,
+                    last_verified_at=now - timedelta(days=2),
+                ),
+            ]
+        )
+        await session.commit()
+
+    bot = SimpleNamespace(database=SimpleNamespace(sessions=session_factory))
+    network = Network(bot)
+    with patch(
+        "app.cogs.network.validate_indexed_invite",
+        new=AsyncMock(return_value=False),
+    ) as validate:
+        await network._verify_stale_invites()
+
+    validate.assert_awaited_once_with(bot, "stale-valid", 72001)
+
+
+@pytest.mark.asyncio
 async def test_large_invite_index_and_rate_limit_dataset(session_factory):
     now = datetime.now(timezone.utc)
     async with session_factory() as session:
@@ -669,7 +924,7 @@ async def test_large_invite_index_and_rate_limit_dataset(session_factory):
                     "guild_id": 50000 + index,
                     "invite_code": f"code{index:05d}",
                     "server_name": (
-                        f"AdStack Community {index:05d}"
+                        f"Adflux Community {index:05d}"
                         if index == 9999
                         else f"Community {index:05d}"
                     ),
@@ -700,14 +955,14 @@ async def test_large_invite_index_and_rate_limit_dataset(session_factory):
             select(InvitationIndex)
             .where(
                 InvitationIndex.valid.is_(True),
-                InvitationIndex.server_name.ilike("%AdStack Community%"),
+                InvitationIndex.server_name.ilike("%Adflux Community%"),
             )
             .order_by(InvitationIndex.last_verified_at.desc())
             .limit(1)
         )
         index_lookup_ms = (time.perf_counter() - started) * 1000
         assert match is not None
-        assert match.server_name == "AdStack Community 09999"
+        assert match.server_name == "Adflux Community 09999"
 
         started = time.perf_counter()
         recent_count = await session.scalar(
@@ -739,12 +994,12 @@ async def test_network_blacklist_dm_includes_support_server_button():
 
     await listener._send_advertisement_dm(
         message,
-        "User is restricted from the AdStack network.",
+        "User is restricted from the Adflux network.",
     )
 
     send.assert_awaited_once()
     call = send.await_args
     button = call.kwargs["view"].children[0]
-    assert call.kwargs["embed"].title == "You are blacklisted from AdStack"
+    assert call.kwargs["embed"].title == "You are blacklisted from Adflux"
     assert button.label == "Support Server"
     assert button.url == "https://discord.gg/tKtcnEpB79"

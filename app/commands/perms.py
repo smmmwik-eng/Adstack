@@ -10,7 +10,7 @@ class Perms(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="perms", description="Check AdStack's permissions in this server")
+    @app_commands.command(name="perms", description="Check Adflux's permissions in this server")
     @app_commands.check(require_server_administrator)
     async def perms(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
@@ -33,7 +33,7 @@ class Perms(commands.Cog):
                 ephemeral=True,
             )
         else:
-            await send_embed(interaction, "All required AdStack permissions are present.", ephemeral=True)
+            await send_embed(interaction, "All required Adflux permissions are present.", ephemeral=True)
 
 
 async def setup(bot):

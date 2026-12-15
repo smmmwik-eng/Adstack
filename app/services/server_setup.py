@@ -26,6 +26,27 @@ CONFIG_TOGGLE_OPTIONS = (
     ("spam_protection", "Enable spam cooldown", "Limit how often users can submit ads."),
 )
 
+class ConfigurationModal(discord.ui.Modal, title="Adflux Server Configuration"):
+    blocked_words = discord.ui.TextInput(
+        label="Blocked words (comma separated)", required=False, max_length=500
+    )
+    blocked_domains = discord.ui.TextInput(
+        label="Blocked domains (comma separated)", required=False, max_length=500
+    )
+    cooldown = discord.ui.TextInput(
+        label="Local cooldown seconds", required=True, default="30", max_length=5
+    )
+    settings = discord.ui.TextInput(
+        label="Toggle name=on/off; separate with semicolons",
+        required=False,
+        max_length=600,
+        default="require_invite=on; require_valid_invite=on",
+    )
+    specific_invite = discord.ui.TextInput(
+        label="Required invite code (if specific invite is ON)",
+        required=False,
+        max_length=100,
+    )
 
 class RulesConfigurationView(discord.ui.View):
     def __init__(self, setup_view, wizard=None):
@@ -291,7 +312,7 @@ class ChannelSelect(discord.ui.ChannelSelect):
         )
 
 
-class ChannelConfigurationModal(discord.ui.Modal, title="AdStack Channels"):
+class ChannelConfigurationModal(discord.ui.Modal, title="Adflux Channels"):
     advertising_channel = discord.ui.TextInput(
         label="Advertising channel ID",
         required=True,
@@ -370,7 +391,7 @@ class ChannelConfigurationModal(discord.ui.Modal, title="AdStack Channels"):
         )
 
 
-class PermissionConfigurationModal(discord.ui.Modal, title="AdStack Server Roles"):
+class PermissionConfigurationModal(discord.ui.Modal, title="Adflux Server Roles"):
     administrator_roles = discord.ui.TextInput(
         label="Administrator role IDs (comma separated)",
         required=False,
@@ -595,7 +616,7 @@ class SaveConfigurationView(discord.ui.View):
             f"Moderator channel: {view.moderation_channel_id or 'unset'}",
         )
         await edit_embed(interaction,
-            content="AdStack server configuration saved.",
+            content="Adflux server configuration saved.",
             view=None,
         )
 
@@ -666,7 +687,7 @@ class SetupPanelService:
                 return False
         try:
             await owner.send(
-                f"Welcome to AdStack in **{guild.name}**. Use these setup pages to choose channels, "
+                f"Welcome to Adflux in **{guild.name}**. Use these setup pages to choose channels, "
                 "advertising rules, and server roles. Channel and role IDs can be copied from Discord "
                 "with Developer Mode enabled. Changes are staged until you press **Review & save**.\n\n"
                 f"{permission_status}",

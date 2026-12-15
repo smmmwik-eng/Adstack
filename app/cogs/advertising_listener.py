@@ -54,6 +54,30 @@ class AdvertisingListener(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
+        await self._review_message(message)
+
+    @commands.Cog.listener()
+    async def on_message_edit(
+        self,
+        before: discord.Message,
+        after: discord.Message,
+    ) -> None:
+        if self._ad_content(before) == self._ad_content(after):
+            return
+        await self._review_message(after)
+
+    @staticmethod
+    def _ad_content(message: discord.Message) -> str:
+        return "\n".join(
+            part
+            for part in (
+                message.content.strip(),
+                *(attachment.url for attachment in message.attachments),
+            )
+            if part
+        )
+
+    async def _review_message(self, message: discord.Message) -> None:
         if message.guild is None or message.author.bot or message.webhook_id is not None:
             return
         if await self._configured_advertising_channel(message.guild.id) != message.channel.id:
@@ -66,14 +90,7 @@ class AdvertisingListener(commands.Cog):
             if isinstance(message.author, discord.Member)
             else set()
         )
-        ad_content = "\n".join(
-            part
-            for part in (
-                message.content.strip(),
-                *(attachment.url for attachment in message.attachments),
-            )
-            if part
-        )
+        ad_content = self._ad_content(message)
         try:
             result = await submit_advertisement(
                 self.bot,
@@ -94,7 +111,7 @@ class AdvertisingListener(commands.Cog):
             )
             await self._delete_and_notify(
                 message,
-                "AdStack couldn't verify this advertisement because its database is unavailable. Try again later.",
+                "Adflux couldn't verify this advertisement because its database is unavailable. Try again later.",
             )
             return
 
@@ -134,7 +151,7 @@ class AdvertisingListener(commands.Cog):
             finally:
                 await self._send_advertisement_dm(
                     message,
-                    "I couldn't remove your advertisement because AdStack is missing Manage Messages permission. A moderator has been notified.",
+                    "I couldn't remove your advertisement because Adflux is missing Manage Messages permission. A moderator has been notified.",
                     title="Ad moderation failed",
                 )
             return
@@ -223,12 +240,12 @@ class AdvertisingListener(commands.Cog):
         title: str = "Your advertisement was deleted",
     ) -> None:
         try:
-            is_network_blacklist = "restricted from the AdStack network" in reason
+            is_network_blacklist = "restricted from the Adflux network" in reason
             if is_network_blacklist:
-                title = "You are blacklisted from AdStack"
+                title = "You are blacklisted from Adflux"
                 reason = (
-                    "You are blacklisted from posting ads across AdStack. "
-                    "Contact AdStack support if you believe this is a mistake."
+                    "You are blacklisted from posting ads across Adflux. "
+                    "Contact Adflux support if you believe this is a mistake."
                 )
             embed = branded_embed(
                 f"Your advertisement was removed from the server.\n\nReason: {reason}",

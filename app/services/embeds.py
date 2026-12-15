@@ -12,7 +12,7 @@ def _avatar_url(interaction: discord.Interaction) -> str | None:
 def branded_embed(
     description: str | None = None,
     *,
-    title: str = "AdStack",
+    title: str = "Adflux",
     interaction: discord.Interaction | None = None,
 ) -> discord.Embed:
     embed = discord.Embed(
@@ -21,7 +21,7 @@ def branded_embed(
         color=EMBED_COLOR,
     )
     embed.set_footer(
-        text="AdStack",
+        text="Adflux",
         icon_url=_avatar_url(interaction) if interaction is not None else None,
     )
     return embed
@@ -39,7 +39,7 @@ def _styled_embed(
 
     embed.color = EMBED_COLOR
     if not embed.footer.text:
-        embed.set_footer(text="AdStack", icon_url=_avatar_url(interaction))
+        embed.set_footer(text="Adflux", icon_url=_avatar_url(interaction))
     return embed
 
 

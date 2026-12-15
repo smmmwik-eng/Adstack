@@ -64,7 +64,7 @@ class Search(commands.Cog):
         if not valid_rows:
             await send_embed(interaction, "No participating servers with a currently valid invite were found.")
             return
-        embed = discord.Embed(title="AdStack Server Search")
+        embed = discord.Embed(title="Adflux Server Search")
         for row in valid_rows:
             embed.add_field(
                 name=row.server_name[:256],

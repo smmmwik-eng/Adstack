@@ -16,7 +16,7 @@ class UpdateConfirmationView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if self.bot.permissions.is_adstack_moderator(interaction):
             return True
-        await send_embed(interaction, "Only the AdStack moderation team can send updates.", ephemeral=True)
+        await send_embed(interaction, "Only the Adflux moderation team can send updates.", ephemeral=True)
         return False
 
     @discord.ui.button(label="DM participating server owners", style=discord.ButtonStyle.danger)
@@ -84,7 +84,7 @@ class Update(commands.Cog):
             embed.set_image(url=image_url)
         await send_embed(
             interaction,
-            "Review this update. It will be sent by DM to the owners of every server AdStack is in.",
+            "Review this update. It will be sent by DM to the owners of every server Adflux is in.",
             embed=embed,
             view=UpdateConfirmationView(self.bot, embed),
             ephemeral=True,

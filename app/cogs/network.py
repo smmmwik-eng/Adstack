@@ -5,12 +5,13 @@ from datetime import datetime, timedelta, timezone
 import discord
 import structlog
 from discord.ext import commands, tasks
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.models import (
     AdDelivery,
     AdReport,
+    InvitationIndex,
     MessageBlacklist,
     RateLimit,
     Restriction,
@@ -20,6 +21,7 @@ from app.models import (
     User,
 )
 from app.services.embeds import branded_embed
+from app.services.discovery import validate_indexed_invite
 from app.services.membership import active_membership
 from app.services.moderation import (
     content_hash,
@@ -49,10 +51,12 @@ class Network(commands.Cog):
             structlog.get_logger().exception("report_view_registration_failed")
         self.dispatch_due_ads.start()
         self.retry_pending_reports.start()
+        self.verify_invites.start()
 
     def cog_unload(self) -> None:
         self.dispatch_due_ads.cancel()
         self.retry_pending_reports.cancel()
+        self.verify_invites.cancel()
 
     @tasks.loop(minutes=1)
     async def dispatch_due_ads(self) -> None:
@@ -180,6 +184,60 @@ class Network(commands.Cog):
     async def before_report_retry(self) -> None:
         await self.bot.wait_until_ready()
 
+    @tasks.loop(hours=6)
+    async def verify_invites(self) -> None:
+        try:
+            await self._verify_stale_invites()
+        except SQLAlchemyError:
+            structlog.get_logger().exception("invite_health_check_database_error")
+        except Exception:
+            structlog.get_logger().exception("invite_health_check_unexpected_error")
+
+    async def _verify_stale_invites(self) -> None:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        async with self.bot.database.sessions() as session:
+            result = await session.execute(
+                select(
+                    InvitationIndex.guild_id,
+                    InvitationIndex.server_name,
+                    InvitationIndex.invite_code,
+                )
+                .where(
+                    InvitationIndex.guild_id.is_not(None),
+                    InvitationIndex.valid.is_(True),
+                    InvitationIndex.last_verified_at < cutoff,
+                )
+                .order_by(InvitationIndex.last_verified_at.asc())
+                .limit(50)
+            )
+            stale_invites = result.all()
+
+        for guild_id, server_name, invite_code in stale_invites:
+            try:
+                valid = await validate_indexed_invite(
+                    self.bot,
+                    invite_code,
+                    guild_id,
+                )
+            except Exception:
+                structlog.get_logger().exception(
+                    "invite_health_check_entry_failed",
+                    guild_id=guild_id,
+                    invite_code=invite_code,
+                )
+                continue
+            if valid is False:
+                structlog.get_logger().warning(
+                    "indexed_invite_invalid",
+                    guild_id=guild_id,
+                    server_name=server_name,
+                    invite_code=invite_code,
+                )
+
+    @verify_invites.before_loop
+    async def before_verify_invites(self) -> None:
+        await self.bot.wait_until_ready()
+
     async def _deliver(
         self,
         scheduled_id: int,
@@ -190,15 +248,27 @@ class Network(commands.Cog):
     ) -> None:
         policy_errors: list[str] = []
         async with self.bot.database.sessions() as session:
+            scheduled_ad = await session.get(
+                ScheduledAdvertisement,
+                scheduled_id,
+            )
+            if scheduled_ad is None or not scheduled_ad.enabled:
+                return
             membership = await active_membership(session, user_id)
             if membership is None:
-                scheduled_ad = await session.get(
-                    ScheduledAdvertisement,
-                    scheduled_id,
+                scheduled_ad.enabled = False
+                await session.execute(
+                    update(AdDelivery)
+                    .where(
+                        AdDelivery.scheduled_ad_id == scheduled_id,
+                        AdDelivery.status == "pending",
+                    )
+                    .values(
+                        status="cancelled",
+                        error="Delivery cancelled because the Adflux+ membership expired.",
+                    )
                 )
-                if scheduled_ad:
-                    scheduled_ad.enabled = False
-                    await session.commit()
+                await session.commit()
                 structlog.get_logger().info(
                     "plus_ad_disabled_after_membership_expiry",
                     scheduled_ad_id=scheduled_id,
@@ -300,7 +370,7 @@ class Network(commands.Cog):
                 server = servers.get(config.guild_id)
                 if self.bot.get_guild(config.guild_id) is None:
                     policy_errors.append(
-                        f"{config.guild_id}: AdStack is no longer in this server."
+                        f"{config.guild_id}: Adflux is no longer in this server."
                     )
                     continue
                 if server is None or server.restricted or not server.eligible:
@@ -474,9 +544,9 @@ class Network(commands.Cog):
                 embed = branded_embed(
                     chunk,
                     title=(
-                        "AdPlus delivery report"
+                        "Adflux+ delivery report"
                         if len(chunks) == 1
-                        else f"AdPlus delivery report ({index}/{len(chunks)})"
+                        else f"Adflux+ delivery report ({index}/{len(chunks)})"
                     ),
                 )
                 await user.send(embed=embed)

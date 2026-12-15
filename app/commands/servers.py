@@ -12,7 +12,7 @@ class Servers(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="servers", description="List servers participating in AdStack")
+    @app_commands.command(name="servers", description="List servers participating in Adflux")
     @app_commands.check(require_adstack_moderator)
     async def servers(self, interaction: discord.Interaction) -> None:
         invite = (
@@ -39,7 +39,7 @@ class Servers(commands.Cog):
             )
             rows = result.all()
         if not rows:
-            await send_embed(interaction, "No servers currently have AdStack advertising enabled.", ephemeral=True)
+            await send_embed(interaction, "No servers currently have Adflux advertising enabled.", ephemeral=True)
             return
         lines = []
         for guild_id, name, invite_code in rows:

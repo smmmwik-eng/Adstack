@@ -16,7 +16,7 @@ class CInvite(commands.Cog):
         name="cinvite",
         description="Create a verified invite for a participating server",
     )
-    @app_commands.describe(server_id="ID of a server AdStack is in")
+    @app_commands.describe(server_id="ID of a server Adflux is in")
     @app_commands.check(require_adstack_moderator)
     async def cinvite(self, interaction: discord.Interaction, server_id: str) -> None:
         if not server_id.isdigit():
@@ -25,7 +25,7 @@ class CInvite(commands.Cog):
         guild_id = int(server_id)
         guild = self.bot.get_guild(guild_id)
         if guild is None:
-            await send_embed(interaction, "AdStack is not in that server.", ephemeral=True)
+            await send_embed(interaction, "Adflux is not in that server.", ephemeral=True)
             return
         async with self.bot.database.sessions() as session:
             server = await session.scalar(
@@ -64,7 +64,7 @@ class CInvite(commands.Cog):
         if config is None:
             await send_embed(
                 interaction,
-                "That server has not configured an AdStack advertising channel.",
+                "That server has not configured an Adflux advertising channel.",
                 ephemeral=True,
             )
             return
@@ -81,7 +81,7 @@ class CInvite(commands.Cog):
                 max_age=0,
                 max_uses=0,
                 unique=False,
-                reason="AdStack server invite indexing",
+                reason="Adflux server invite indexing",
             )
         except discord.Forbidden:
             await send_embed(

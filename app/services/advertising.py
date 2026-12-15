@@ -48,11 +48,34 @@ async def submit_advertisement(
 ) -> AdvertisementSubmission:
     digest = content_hash(content)
     async with bot.database.sessions() as session:
+        existing_ad = None
+        if channel_id is not None and message_id is not None:
+            existing_ad = await session.scalar(
+                select(Advertisement).where(
+                    Advertisement.guild_id == guild_id,
+                    Advertisement.channel_id == channel_id,
+                    Advertisement.message_id == message_id,
+                    Advertisement.advertiser_id == advertiser_id,
+                )
+            )
+
+        async def reject(reason: str) -> AdvertisementSubmission:
+            if existing_ad is not None:
+                existing_ad.content = content
+                existing_ad.content_hash = digest
+                existing_ad.status = "rejected"
+                existing_ad.invite_code = extract_invite(content)
+                await session.commit()
+            return AdvertisementSubmission(
+                False,
+                "rejected" if existing_ad is not None else None,
+                reason,
+                existing_ad.id if existing_ad is not None else None,
+            )
+
         user = await ensure_user(session, advertiser_id, username)
         if user.globally_blacklisted:
-            return AdvertisementSubmission(
-                False, None, "You are restricted from the AdStack network."
-            )
+            return await reject("You are restricted from the Adflux network.")
 
         blacklisted_message = await session.scalar(
             select(MessageBlacklist).where(
@@ -61,10 +84,8 @@ async def submit_advertisement(
             )
         )
         if blacklisted_message:
-            return AdvertisementSubmission(
-                False,
-                None,
-                "This advertisement is blocked across the AdStack network.",
+            return await reject(
+                "This advertisement is blocked across the Adflux network."
             )
 
         active = await session.scalar(
@@ -75,20 +96,14 @@ async def submit_advertisement(
             )
         )
         if active:
-            return AdvertisementSubmission(
-                False, None, f"Advertising is restricted: {active.reason}"
-            )
+            return await reject(f"Advertising is restricted: {active.reason}")
 
         server = await session.scalar(select(Server).where(Server.guild_id == guild_id))
         if server and server.restricted:
-            return AdvertisementSubmission(
-                False, None, "This server is restricted from the AdStack network."
-            )
+            return await reject("This server is restricted from the Adflux network.")
         if server and not server.eligible:
-            return AdvertisementSubmission(
-                False,
-                None,
-                "This server does not currently meet AdStack eligibility requirements.",
+            return await reject(
+                "This server does not currently meet Adflux eligibility requirements."
             )
 
         local_blacklist = await session.scalar(
@@ -121,10 +136,8 @@ async def submit_advertisement(
                 else None
             )
             if user_exemption is None and role_exemption is None:
-                return AdvertisementSubmission(
-                    False,
-                    None,
-                    f"Local advertising is restricted: {local_blacklist.reason}",
+                return await reject(
+                    f"Local advertising is restricted: {local_blacklist.reason}"
                 )
 
         config = await session.scalar(
@@ -187,7 +200,7 @@ async def submit_advertisement(
             select(User).where(User.discord_id == advertiser_id)
         )
         if latest_user is not None and latest_user.globally_blacklisted:
-            reasons.append("You are restricted from the AdStack network.")
+            reasons.append("You are restricted from the Adflux network.")
 
         current_network_restriction = await session.scalar(
             select(Restriction).where(
@@ -205,10 +218,10 @@ async def submit_advertisement(
             select(Server).where(Server.guild_id == guild_id)
         )
         if current_server and current_server.restricted:
-            reasons.append("This server is restricted from the AdStack network.")
+            reasons.append("This server is restricted from the Adflux network.")
         elif current_server and not current_server.eligible:
             reasons.append(
-                "This server does not currently meet AdStack eligibility requirements."
+                "This server does not currently meet Adflux eligibility requirements."
             )
 
         current_config = await session.scalar(
@@ -262,40 +275,46 @@ async def submit_advertisement(
                 )
 
         now = datetime.now(timezone.utc)
-        if config and config.spam_protection and config.cooldown_seconds > 0:
-            remaining = await cooldown_remaining(
+        if existing_ad is None:
+            if config and config.spam_protection and config.cooldown_seconds > 0:
+                remaining = await cooldown_remaining(
+                    session,
+                    guild_id,
+                    config.cooldown_seconds,
+                    now,
+                )
+                if remaining > 0:
+                    reasons.append(
+                        f"Please wait {remaining} seconds before advertising again."
+                    )
+
+            recent_count = await recent_submission_count(
                 session,
                 guild_id,
-                config.cooldown_seconds,
+                bot.settings.global_ad_window_seconds,
                 now,
             )
-            if remaining > 0:
+            if recent_count >= bot.settings.global_ad_limit:
                 reasons.append(
-                    f"Please wait {remaining} seconds before advertising again."
+                    "The server has reached the network advertising rate limit."
                 )
-
-        recent_count = await recent_submission_count(
-            session,
-            guild_id,
-            bot.settings.global_ad_window_seconds,
-            now,
-        )
-        if recent_count >= bot.settings.global_ad_limit:
-            reasons.append("The server has reached the network advertising rate limit.")
 
         if config and config.duplicate_detection:
-            duplicate = await session.scalar(
-                select(Advertisement).where(
-                    Advertisement.guild_id == guild_id,
-                    Advertisement.content_hash == digest,
-                )
+            duplicate_query = select(Advertisement).where(
+                Advertisement.guild_id == guild_id,
+                Advertisement.content_hash == digest,
             )
+            if existing_ad is not None:
+                duplicate_query = duplicate_query.where(
+                    Advertisement.id != existing_ad.id
+                )
+            duplicate = await session.scalar(duplicate_query)
             if duplicate:
                 reasons.append("This advertisement duplicates a recent submission.")
 
         status = "rejected" if reasons else "approved"
 
-        advertisement = Advertisement(
+        advertisement = existing_ad or Advertisement(
             guild_id=guild_id,
             advertiser_id=advertiser_id,
             channel_id=channel_id,
@@ -305,9 +324,14 @@ async def submit_advertisement(
             status=status,
             invite_code=invite_code,
         )
-        session.add(advertisement)
+        advertisement.content = content
+        advertisement.content_hash = digest
+        advertisement.status = status
+        advertisement.invite_code = invite_code
+        if existing_ad is None:
+            session.add(advertisement)
         await session.flush()
-        if not reasons:
+        if not reasons and existing_ad is None:
             session.add(
                 RateLimit(
                     guild_id=guild_id,

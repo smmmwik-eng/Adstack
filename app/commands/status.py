@@ -11,7 +11,7 @@ class Status(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="status", description="Set the AdStack bot's watching status")
+    @app_commands.command(name="status", description="Set the Adflux bot's watching status")
     @app_commands.describe(activity="Activity after 'Watching' (up to 100 characters)")
     @app_commands.check(require_adstack_moderator)
     async def status(self, interaction: discord.Interaction, activity: str) -> None:

@@ -135,7 +135,7 @@ class LocalAdvertisementView(discord.ui.View):
                     f"{record['channel_id']}/{record['message_id']}"
                 ),
                 content=record["content"],
-                reason="Reported by the server owner from the AdStack moderation log.",
+                reason="Reported by the server owner from the Adflux moderation log.",
             )
             session.add(report)
             await session.commit()
@@ -144,9 +144,9 @@ class LocalAdvertisementView(discord.ui.View):
             await publish_report(self.bot, report_id)
         except (discord.Forbidden, discord.HTTPException, RuntimeError, TypeError, SQLAlchemyError):
             LOG.exception("Could not publish owner advertisement report", extra={"report_id": report_id})
-            await send_embed(interaction, "The report was saved, but AdStack couldn't send it to the report channel.", ephemeral=True)
+            await send_embed(interaction, "The report was saved, but Adflux couldn't send it to the report channel.", ephemeral=True)
             return
-        await send_embed(interaction, "The advertisement was sent to the AdStack report channel.", ephemeral=True)
+        await send_embed(interaction, "The advertisement was sent to the Adflux report channel.", ephemeral=True)
 
 
 class NetworkAdvertisementView(discord.ui.View):
@@ -170,7 +170,7 @@ class NetworkAdvertisementButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         if not self.bot.permissions.is_adstack_moderator(interaction):
-            await send_embed(interaction, "Only the AdStack moderation team can use these controls.", ephemeral=True)
+            await send_embed(interaction, "Only the Adflux moderation team can use these controls.", ephemeral=True)
             return
         fields = _embed_fields(interaction)
         if not fields:
@@ -180,7 +180,7 @@ class NetworkAdvertisementButton(discord.ui.Button):
             record = await _load_verified_ad(self.bot, fields)
         except SQLAlchemyError:
             LOG.exception("Could not verify network ad action")
-            await send_embed(interaction, "AdStack couldn't verify this ad in the database.", ephemeral=True)
+            await send_embed(interaction, "Adflux couldn't verify this ad in the database.", ephemeral=True)
             return
         if record is None:
             await send_embed(interaction, "This ad is no longer available or its log is invalid.", ephemeral=True)
@@ -219,7 +219,7 @@ class NetworkAdvertisementButton(discord.ui.Button):
                     Restriction(
                         user_id=record["advertiser_id"],
                         restriction_type="global_user",
-                        reason=f"Blacklisted from AdStack ad {record['content_hash'][:12]}",
+                        reason=f"Blacklisted from Adflux ad {record['content_hash'][:12]}",
                         active=True,
                     )
                 )
@@ -227,7 +227,7 @@ class NetworkAdvertisementButton(discord.ui.Button):
         await send_admin_log(
             self.bot,
             "blacklist",
-            "AdStack user globally blacklisted",
+            "Adflux user globally blacklisted",
             f"User ID: {record['advertiser_id']}\n"
             f"Ad content: `{record['content_hash']}`\n"
             f"Action by: {interaction.user.id}",
@@ -245,20 +245,20 @@ class NetworkAdvertisementButton(discord.ui.Button):
                     MessageBlacklist(
                         content_hash=record["content_hash"],
                         content=record["content"],
-                        reason="Blacklisted by the AdStack moderation team.",
+                        reason="Blacklisted by the Adflux moderation team.",
                         added_by=interaction.user.id,
                         active=True,
                     )
                 )
             else:
                 entry.active = True
-                entry.reason = "Blacklisted by the AdStack moderation team."
+                entry.reason = "Blacklisted by the Adflux moderation team."
                 entry.added_by = interaction.user.id
             await session.commit()
         await send_admin_log(
             self.bot,
             "blacklist",
-            "AdStack advertisement content blacklisted",
+            "Adflux advertisement content blacklisted",
             f"Ad content: `{record['content_hash']}`\n"
             f"Action by: {interaction.user.id}",
         )
@@ -339,7 +339,7 @@ class NetworkAdvertisementButton(discord.ui.Button):
         await send_admin_log(
             self.bot,
             "external",
-            "AdStack network ad removed",
+            "Adflux network ad removed",
             f"Content hash: `{record['content_hash']}`\n"
             f"Deleted: {deleted}\nFailed: {failed}\n"
             f"Action by: {interaction.user.id}",
@@ -475,7 +475,7 @@ async def publish_network_delivery_log(
             )
     except SQLAlchemyError:
         LOG.exception(
-            "Could not load server config for AdPlus log",
+            "Could not load server config for Adflux+ log",
             extra={"guild_id": guild_id, "scheduled_ad_id": scheduled_ad_id},
         )
         config = None
@@ -486,7 +486,7 @@ async def publish_network_delivery_log(
     embed = branded_embed(
         f"Advertiser: <@{advertiser_id}> (`{advertiser_id}`)\n"
         f"Posted message: {message_url}\n\n{content[:1000]}",
-        title="AdPlus network advertisement",
+        title="Adflux+ network advertisement",
     )
     for label, value in (
         ("Origin server ID", guild_id),
@@ -498,7 +498,7 @@ async def publish_network_delivery_log(
     ):
         embed.add_field(name=label, value=str(value), inline=True)
     embed.set_footer(
-        text=f"AdPlus scheduled ID: #{scheduled_ad_id}",
+        text=f"Adflux+ scheduled ID: #{scheduled_ad_id}",
         icon_url=embed.footer.icon_url,
     )
     if image_url:
@@ -514,7 +514,7 @@ async def publish_network_delivery_log(
     for destination, destination_id, view in destinations:
         if not destination_id:
             LOG.error(
-                "AdPlus delivery log destination is not configured",
+                "Adflux+ delivery log destination is not configured",
                 extra={
                     "destination": destination,
                     "guild_id": guild_id,
@@ -533,7 +533,7 @@ async def publish_network_delivery_log(
             )
         except (discord.Forbidden, discord.NotFound, discord.HTTPException):
             LOG.exception(
-                "Could not publish AdPlus delivery log",
+                "Could not publish Adflux+ delivery log",
                 extra={
                     "destination": destination,
                     "scheduled_ad_id": scheduled_ad_id,
@@ -673,7 +673,7 @@ class ReportActionButton(discord.ui.Button):
         if not bot.permissions.is_adstack_moderator(interaction):
             await send_embed(
                 interaction,
-                "Only the AdStack moderation team can use report moderation buttons.",
+                "Only the Adflux moderation team can use report moderation buttons.",
                 ephemeral=True,
             )
             return

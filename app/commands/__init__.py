@@ -1,1 +1,1 @@
-"""Individually registered AdStack application commands."""
+"""Individually registered Adflux application commands."""

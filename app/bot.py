@@ -356,7 +356,7 @@ class AdStackBot(commands.AutoShardedBot):
             return
 
         embed = branded_embed(
-            "This server uses AdStack to monitor its ads channel and help keep "
+            "This server uses Adflux to monitor its ads channel and help keep "
             "advertising safe.",
             title=f"Welcome to {guild.name}!",
         )
@@ -375,7 +375,7 @@ class AdStackBot(commands.AutoShardedBot):
         )
         view.add_item(
             discord.ui.Button(
-                label="Invite AdStack",
+                label="Invite Adflux",
                 style=discord.ButtonStyle.link,
                 url=BOT_INVITE_URL,
             )
@@ -498,7 +498,7 @@ class AdStackBot(commands.AutoShardedBot):
                     await send_admin_log(
                         self,
                         "adpass",
-                        "AdPlus expired",
+                        "Adflux+ expired",
                         f"User ID: {membership.user_id}\nMembership ID: {membership.id}",
                     )
         except Exception as exc:

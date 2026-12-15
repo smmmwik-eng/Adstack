@@ -5,12 +5,13 @@ import discord
 import structlog
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.commands.access import require_adplus
-from app.models import ScheduledAdvertisement
+from app.models import AdDelivery, ScheduledAdvertisement
 from app.services.embeds import send_embed
+from app.services.membership import active_membership
 from app.services.moderation import content_hash
+from app.services.scheduling import set_schedule_enabled
 
 
 MESSAGE_LINK = re.compile(
@@ -25,25 +26,95 @@ class Schedule(commands.Cog):
 
     @app_commands.command(
         name="schedule",
-        description="Schedule your own AdPlus ad message across participating servers",
+        description="Schedule your own Adflux+ ad message across participating servers",
     )
     @app_commands.describe(
         message_link="Link to your ad message in a server channel",
         interval_hours="Post every 5 or 24 hours",
+        action="Create/update your schedule, or pause/resume it",
     )
     @app_commands.choices(
         interval_hours=[
             app_commands.Choice(name="Every 5 hours", value=5),
             app_commands.Choice(name="Every 24 hours", value=24),
-        ]
+        ],
+        action=[
+            app_commands.Choice(name="Create or update", value="set"),
+            app_commands.Choice(name="Pause", value="pause"),
+            app_commands.Choice(name="Resume", value="resume"),
+        ],
     )
-    @app_commands.check(require_adplus)
     async def schedule(
         self,
         interaction: discord.Interaction,
-        message_link: str,
-        interval_hours: app_commands.Choice[int],
+        message_link: str | None = None,
+        interval_hours: int | None = None,
+        action: str = "set",
     ) -> None:
+        if action == "pause":
+            async with self.bot.database.sessions() as session:
+                schedule, changed = await set_schedule_enabled(
+                    session,
+                    interaction.user.id,
+                    False,
+                )
+            if schedule is None:
+                await send_embed(
+                    interaction,
+                    "You don't have an Adflux+ schedule to pause.",
+                    ephemeral=True,
+                )
+            else:
+                await send_embed(
+                    interaction,
+                    "Your Adflux+ schedule is paused."
+                    if changed
+                    else "Your Adflux+ schedule is already paused.",
+                    ephemeral=True,
+                )
+            return
+
+        async with self.bot.database.sessions() as session:
+            membership = await active_membership(session, interaction.user.id)
+        if membership is None:
+            await send_embed(
+                interaction,
+                "An active Adflux+ membership is required to create or resume a schedule.",
+                ephemeral=True,
+            )
+            return
+
+        if action == "resume":
+            async with self.bot.database.sessions() as session:
+                schedule, changed = await set_schedule_enabled(
+                    session,
+                    interaction.user.id,
+                    True,
+                )
+            if schedule is None:
+                await send_embed(
+                    interaction,
+                    "You don't have an Adflux+ schedule to resume. Create one with a message link and interval.",
+                    ephemeral=True,
+                )
+            else:
+                await send_embed(
+                    interaction,
+                    f"Your Adflux+ schedule resumed. The next delivery is in {schedule.interval_hours} hours."
+                    if changed
+                    else "Your Adflux+ schedule is already active.",
+                    ephemeral=True,
+                )
+            return
+
+        if not message_link or interval_hours not in {5, 24}:
+            await send_embed(
+                interaction,
+                "To create or update a schedule, provide your message link and choose a 5- or 24-hour interval.",
+                ephemeral=True,
+            )
+            return
+
         match = MESSAGE_LINK.fullmatch(message_link.strip())
         if match is None:
             await send_embed(
@@ -55,7 +126,7 @@ class Schedule(commands.Cog):
         guild_id, channel_id, message_id = map(int, match.groups())
         guild = self.bot.get_guild(guild_id)
         if guild is None:
-            await send_embed(interaction, "The linked server is not available to AdStack.", ephemeral=True)
+            await send_embed(interaction, "The linked server is not available to Adflux.", ephemeral=True)
             return
         try:
             channel = self.bot.get_channel(channel_id) or await self.bot.fetch_channel(channel_id)
@@ -92,13 +163,13 @@ class Schedule(commands.Cog):
             return
 
         now = datetime.now(timezone.utc)
-        interval = interval_hours.value
+        interval = interval_hours
         async with self.bot.database.sessions() as session:
             existing = await session.scalar(
-                select(ScheduledAdvertisement).where(
-                    ScheduledAdvertisement.user_id == interaction.user.id,
-                    ScheduledAdvertisement.enabled.is_(True),
-                )
+                select(ScheduledAdvertisement)
+                .where(ScheduledAdvertisement.user_id == interaction.user.id)
+                .order_by(ScheduledAdvertisement.id.desc())
+                .limit(1)
             )
             if existing is None:
                 existing = ScheduledAdvertisement(
@@ -114,7 +185,19 @@ class Schedule(commands.Cog):
                 existing.content_hash = content_hash(content)
                 existing.interval_hours = interval
                 existing.next_run_at = now + timedelta(hours=interval)
+                existing.enabled = True
                 existing.updated_at = now
+                await session.execute(
+                    update(AdDelivery)
+                    .where(
+                        AdDelivery.scheduled_ad_id == existing.id,
+                        AdDelivery.status == "pending",
+                    )
+                    .values(
+                        status="cancelled",
+                        error="Delivery cancelled because the schedule was updated.",
+                    )
+                )
             await session.commit()
             schedule_id = existing.id
         structlog.get_logger().info(
@@ -125,7 +208,7 @@ class Schedule(commands.Cog):
         )
         await send_embed(
             interaction,
-            f"Your ad is scheduled every {interval} hours. AdStack will check each server's rules before posting and DM you a delivery report.",
+            f"Your ad is scheduled every {interval} hours. Adflux will check each server's rules before posting and DM you a delivery report.",
             ephemeral=True,
         )
 
